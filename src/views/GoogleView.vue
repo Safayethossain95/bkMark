@@ -57,7 +57,130 @@ const {
   addComment,
   deleteComment,
   toggleLike,
+  saveBookmarksOrder,
 } = useBookmarks();
+
+// Bookmark Drag & Drop Sorting State
+const draggedBookmark = ref(null);
+const dragOverBookmarkId = ref(null);
+const dragHandleHoveredId = ref(null);
+const isDragging = ref(false);
+
+function handleDragStart(e, bookmark) {
+  draggedBookmark.value = bookmark;
+  isDragging.value = true;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", bookmark.id);
+  }
+}
+
+function handleDragOver(e, bookmark) {
+  e.preventDefault();
+  if (draggedBookmark.value && draggedBookmark.value.id !== bookmark.id) {
+    dragOverBookmarkId.value = bookmark.id;
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
+  }
+}
+
+function handleDragEnter(e, bookmark) {
+  e.preventDefault();
+  if (draggedBookmark.value && draggedBookmark.value.id !== bookmark.id) {
+    dragOverBookmarkId.value = bookmark.id;
+  }
+}
+
+function handleDragLeave(e, bookmark) {
+  if (dragOverBookmarkId.value === bookmark.id) {
+    dragOverBookmarkId.value = null;
+  }
+}
+
+function handleDrop(e, targetBookmark) {
+  e.preventDefault();
+  if (!draggedBookmark.value || draggedBookmark.value.id === targetBookmark.id) {
+    handleDragEnd();
+    return;
+  }
+
+  const sourceId = draggedBookmark.value.id;
+  const targetId = targetBookmark.id;
+
+  const currentList = [...bookmarks.value];
+  const sourceIndex = currentList.findIndex((b) => b.id === sourceId);
+  const targetIndex = currentList.findIndex((b) => b.id === targetId);
+
+  if (sourceIndex === -1 || targetIndex === -1) {
+    handleDragEnd();
+    return;
+  }
+
+  // Remove source item and insert at target position (pure sorting)
+  const [movedItem] = currentList.splice(sourceIndex, 1);
+  const newTargetIndex = currentList.findIndex((b) => b.id === targetId);
+  currentList.splice(newTargetIndex >= 0 ? newTargetIndex : targetIndex, 0, movedItem);
+
+  // Re-index order
+  currentList.forEach((b, idx) => {
+    b.order = idx;
+  });
+
+  bookmarks.value = currentList;
+  saveBookmarksOrder(currentList);
+  handleDragEnd();
+  showToast("Bookmark sorted");
+}
+
+function handleDragEnd() {
+  draggedBookmark.value = null;
+  dragOverBookmarkId.value = null;
+  dragHandleHoveredId.value = null;
+  isDragging.value = false;
+}
+
+function handleDragHandleLeave() {
+  if (!isDragging.value) {
+    dragHandleHoveredId.value = null;
+  }
+}
+
+function handleSectionDrop(e, targetPinnedState) {
+  e.preventDefault();
+  if (!draggedBookmark.value) return;
+
+  const sourceId = draggedBookmark.value.id;
+  const currentList = [...bookmarks.value];
+  const sourceIndex = currentList.findIndex((b) => b.id === sourceId);
+  if (sourceIndex === -1) {
+    handleDragEnd();
+    return;
+  }
+
+  const [movedItem] = currentList.splice(sourceIndex, 1);
+
+  if (targetPinnedState) {
+    const lastPinnedIndex = currentList.reduce((acc, b, idx) => b.pinned ? idx : acc, -1);
+    currentList.splice(lastPinnedIndex + 1, 0, movedItem);
+  } else {
+    const firstOtherIndex = currentList.findIndex((b) => !b.pinned);
+    if (firstOtherIndex >= 0) {
+      currentList.splice(firstOtherIndex, 0, movedItem);
+    } else {
+      currentList.push(movedItem);
+    }
+  }
+
+  currentList.forEach((b, idx) => {
+    b.order = idx;
+  });
+
+  bookmarks.value = currentList;
+  saveBookmarksOrder(currentList);
+  handleDragEnd();
+  showToast("Bookmark sorted");
+}
 
 // bk Keep Minimal Flat Color Tokens (No Heavy Glows)
 const KEEP_COLORS = [
@@ -155,6 +278,7 @@ const isEditModalOpen = ref(false);
 const editingBookmark = ref(null);
 const editTitle = ref("");
 const editLink = ref("");
+const editNotes = ref("");
 const editFolder = ref("");
 const editColor = ref("#ffffff");
 const editPinned = ref(false);
@@ -465,6 +589,7 @@ function openEditNote(bookmark) {
   editingBookmark.value = bookmark;
   editTitle.value = bookmark.name || "";
   editLink.value = bookmark.link || "";
+  editNotes.value = bookmark.notes || "";
   editFolder.value = bookmark.folderName || "General";
   editColor.value = bookmark.color || "#ffffff";
   editPinned.value = Boolean(bookmark.pinned);
@@ -484,6 +609,7 @@ async function saveEditNote() {
     name: editTitle.value.trim() || fallbackTitle,
     link: formattedLink || "https://google.com",
     folderName: editFolder.value.trim() || "General",
+    notes: editNotes.value.trim(),
     color: editColor.value,
     pinned: editPinned.value,
   };
@@ -496,6 +622,24 @@ async function saveEditNote() {
   }
   isEditModalOpen.value = false;
   editingBookmark.value = null;
+}
+
+function handlePublishFromEditModal() {
+  if (!editingBookmark.value) return;
+  let formattedLink = editLink.value.trim();
+  if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
+    formattedLink = `https://${formattedLink}`;
+  }
+  const fallbackTitle = formattedLink ? getDomain(formattedLink) : "Untitled Bookmark";
+  quickPublishBookmark({
+    ...editingBookmark.value,
+    name: editTitle.value.trim() || fallbackTitle,
+    link: formattedLink || editingBookmark.value.link,
+    notes: editNotes.value.trim(),
+    folderName: editFolder.value.trim() || "Community",
+    color: editColor.value,
+  });
+  isEditModalOpen.value = false;
 }
 
 // Google search in a new tab
@@ -1287,76 +1431,213 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Center: Minimal Search Input -->
-          <div class="hidden sm:flex flex-1 max-w-[640px] mx-2 sm:mx-6">
+          <!-- Center: Bookmark Creation Bar (Swapped from canvas) -->
+          <div
+            class="flex-1 max-w-[600px] mx-2 sm:mx-6 relative"
+            :class="!isCreatingNote ? 'hidden sm:flex' : 'flex'"
+          >
+            <!-- Invisible height spacer to keep header layout 100% stable when expanded -->
+            <div v-if="isCreatingNote" class="h-10 w-full invisible pointer-events-none" aria-hidden="true"></div>
+
+            <!-- COLLAPSED TRIGGER VIEW (Flat Minimal Header Bar) -->
             <div
+              v-if="!isCreatingNote"
+              @click="expandNoteCreator"
               :class="[
                 isDark
-                  ? 'bg-[#303134] border-[#3c4043] focus-within:border-amber-400/50'
-                  : 'bg-[#f1f3f4] border-transparent focus-within:bg-white focus-within:border-[#dadce0]',
-                'w-full relative flex items-center rounded-xl h-10 transition-colors px-3 border'
+                  ? 'bg-[#303134] border-[#3c4043] hover:border-[#5f6368] text-gray-300'
+                  : 'bg-[#f1f3f4] border-transparent hover:bg-[#e8eaed] text-slate-700',
+                'w-full flex items-center justify-between rounded-xl h-10 px-3 border cursor-pointer transition-colors shadow-none select-none'
               ]"
             >
-              <button
-                @click="onSearchIconClick"
-                type="button"
-                :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
-                class="p-1 rounded cursor-pointer"
-                :title="searchQuery.trim() ? (filteredBookmarks.length > 0 ? 'Open bookmark' : 'Search Google') : 'Search'"
-              >
-                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-                </svg>
-              </button>
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div
+                  :class="isDark ? 'text-amber-400' : 'text-amber-600'"
+                  class="flex items-center justify-center flex-shrink-0"
+                >
+                  <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                    <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
+                  </svg>
+                </div>
+                <span :class="isDark ? 'text-gray-400' : 'text-slate-500'" class="text-xs sm:text-sm font-normal truncate">
+                  Save a bookmark or paste link...
+                </span>
+              </div>
 
-              <input
-                ref="searchInputRef"
-                v-model="searchQuery"
-                @keydown.enter.prevent="handleSearchEnter"
-                type="text"
-                placeholder="Search bookmarks"
-                :class="isDark ? 'text-[#e8eaed] placeholder-[#9aa0a6]' : 'text-[#202124] placeholder-[#5f6368]'"
-                class="w-full bg-transparent border-0 outline-none px-2.5 text-sm"
-              />
+              <div class="flex items-center gap-1 sm:gap-2 flex-shrink-0" @click.stop>
+                <button
+                  @click="expandNoteCreator()"
+                  type="button"
+                  :class="isDark ? 'bg-white/10 text-gray-200 hover:bg-white/20' : 'bg-white text-slate-700 hover:bg-slate-50 shadow-sm border border-slate-200/80'"
+                  class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer"
+                  title="Add bookmark"
+                >
+                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
+                    <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
+                  </svg>
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
 
-              <!-- Search Google pill when no bookmarks found -->
-              <button
-                v-if="searchQuery.trim() && filteredBookmarks.length === 0"
-                @click="searchGoogle(searchQuery)"
-                type="button"
-                :class="isDark ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30' : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200'"
-                class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer transition flex-shrink-0 border mr-1"
-                title="No bookmark found. Press Enter or click to search Google"
-              >
-                <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span class="hidden md:inline text-[11px] font-normal">Search Google ↵</span>
-              </button>
+            <!-- Click-outside Backdrop when Form is Expanded -->
+            <div
+              v-if="isCreatingNote"
+              class="fixed inset-0 z-40 bg-black/20 dark:bg-black/50 transition-opacity"
+              @click="closeNoteCreator"
+            ></div>
 
-              <span
-                v-if="!searchQuery"
-                :class="isDark ? 'text-gray-500' : 'text-gray-400'"
-                class="hidden md:inline-block text-[10px] font-mono px-1 rounded font-medium"
-              >
-                Ctrl+K
-              </span>
+            <!-- EXPANDED FLOATING FORM (Overflows header cleanly without altering header height or UI) -->
+            <div
+              v-if="isCreatingNote"
+              ref="creatorCardRef"
+              :style="getCardStyle(newColor)"
+              :class="[
+                isDark
+                  ? 'bg-[#202124] border-[#3c4043] text-gray-200 shadow-2xl shadow-black/60'
+                  : 'bg-white border-[#dadce0] text-slate-800 shadow-2xl shadow-slate-900/20',
+                'fixed inset-x-3 top-3 sm:absolute sm:inset-x-0 sm:top-0 z-50 rounded-xl border p-4 transition-all max-h-[85vh] overflow-y-auto'
+              ]"
+              @click.stop
+            >
+              <div class="space-y-3">
+                <!-- URL Input -->
+                <div
+                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
+                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                >
+                  <div
+                    class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
+                    :class="isDark ? 'bg-white/10' : 'bg-white'"
+                  >
+                    <img
+                      v-if="newLink.trim()"
+                      :src="faviconUrl(newLink)"
+                      alt="favicon"
+                      class="w-3.5 h-3.5 object-contain"
+                      @error="$event.target.style.display='none'"
+                    />
+                    <svg v-else :class="isDark ? 'text-gray-400' : 'text-slate-400'" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                      <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+                    </svg>
+                  </div>
 
-              <button
-                v-if="searchQuery"
-                @click="searchQuery = ''"
-                type="button"
-                :class="isDark ? 'text-[#9aa0a6] hover:bg-[#3c4043]' : 'text-[#5f6368] hover:bg-gray-200'"
-                class="p-1 rounded transition cursor-pointer"
-                title="Clear search"
-              >
-                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-                </svg>
-              </button>
+                  <input
+                    ref="newLinkInputRef"
+                    v-model="newLink"
+                    @input="handleLinkInput"
+                    @keydown.enter.prevent="saveNewNote"
+                    type="text"
+                    placeholder="URL (e.g. https://...)"
+                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
+                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
+                  />
+
+                  <button
+                    v-if="!newLink"
+                    @click="pasteClipboardUrl"
+                    type="button"
+                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
+                    class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
+                    title="Paste from clipboard"
+                  >
+                    Paste
+                  </button>
+                  <button
+                    v-else
+                    @click="newLink = ''"
+                    type="button"
+                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'"
+                    class="p-0.5 text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <!-- Title Input -->
+                <div
+                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
+                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                >
+                  <input
+                    v-model="newTitle"
+                    @keydown.enter.prevent="saveNewNote"
+                    type="text"
+                    placeholder="Title"
+                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
+                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-medium"
+                  />
+                  <span
+                    v-if="newLink.trim() && getDomain(newLink)"
+                    :class="isDark ? 'text-gray-400' : 'text-slate-500'"
+                    class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
+                  >
+                    {{ getDomain(newLink) }}
+                  </span>
+                </div>
+
+                <!-- Controls row -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div class="flex items-center gap-2">
+                    <!-- Folder selection -->
+                    <select
+                      v-model="newFolder"
+                      :class="isDark ? 'bg-[#202124] text-gray-200 border-white/10' : 'bg-white text-slate-800 border-slate-300'"
+                      class="outline-none cursor-pointer text-xs rounded-lg px-2 py-1 border"
+                    >
+                      <option value="General">General</option>
+                      <option v-for="folder in availableFolders" :key="folder" :value="folder">
+                        {{ folder }}
+                      </option>
+                    </select>
+
+                    <button
+                      @click="promptCreateFolder('create')"
+                      type="button"
+                      :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
+                      class="text-xs transition cursor-pointer"
+                    >
+                      + Label
+                    </button>
+                  </div>
+
+                  <!-- Color swatches -->
+                  <div class="flex items-center gap-1 ml-auto">
+                    <button
+                      v-for="c in KEEP_COLORS.slice(0, 6)"
+                      :key="c.name"
+                      @click="newColor = c.bg"
+                      :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
+                      :title="c.name"
+                      :class="newColor.toLowerCase() === c.bg.toLowerCase() ? 'ring-2 ring-amber-500' : ''"
+                      class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 cursor-pointer"
+                    ></button>
+                  </div>
+                </div>
+
+                <!-- Creation Actions -->
+                <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-end gap-2 pt-2 border-t">
+                  <button
+                    @click="resetNoteCreator"
+                    type="button"
+                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-600 hover:text-slate-900'"
+                    class="px-3 py-1 text-xs font-medium rounded transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    @click="saveNewNote"
+                    type="button"
+                    :disabled="!newLink.trim() && !newTitle.trim()"
+                    :class="(!newLink.trim() && !newTitle.trim())
+                      ? (isDark ? 'bg-white/10 text-gray-500 cursor-not-allowed' : 'bg-slate-200 text-slate-400 cursor-not-allowed')
+                      : 'bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold cursor-pointer'"
+                    class="px-3.5 py-1 text-xs rounded-lg transition"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -2710,201 +2991,76 @@ onUnmounted(() => {
           <!-- REGULAR BOOKMARKS VIEW (Pinned & Others)      -->
           <!-- ============================================== -->
           <template v-else>
-          <!-- Floating Bookmark Creation Card (Flat, Zero Shadow) -->
-          <div class="max-w-[580px] mx-auto w-full">
+          <!-- Search Bar (Swapped from header) -->
+          <div class="max-w-[580px] mx-auto w-full mb-6">
             <div
-              ref="creatorCardRef"
-              :style="isCreatingNote ? getCardStyle(newColor) : {}"
               :class="[
-                isCreatingNote
-                  ? 'p-4 border-[#dadce0] dark:border-[#3c4043]'
-                  : [
-                      isDark
-                        ? 'bg-[#202124] border-[#3c4043] text-gray-300 hover:border-[#5f6368]'
-                        : 'bg-white border-[#e0e0e0] text-slate-700 hover:border-[#dadce0]',
-                      'px-4 py-2.5'
-                    ],
-                'rounded-xl border transition-colors shadow-none'
+                isDark
+                  ? 'bg-[#202124] border-[#3c4043] text-gray-100 hover:border-[#5f6368] focus-within:border-amber-400/50'
+                  : 'bg-white border-[#e0e0e0] text-slate-900 hover:border-[#dadce0] focus-within:border-amber-400/60 shadow-sm',
+                'w-full relative flex items-center rounded-xl h-11 transition-colors px-3.5 border'
               ]"
             >
-              <!-- COLLAPSED TRIGGER VIEW -->
-              <div
-                v-if="!isCreatingNote"
-                @click="expandNoteCreator"
-                class="cursor-pointer flex items-center justify-between group gap-2"
+              <button
+                @click="onSearchIconClick"
+                type="button"
+                :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
+                class="p-1 rounded cursor-pointer flex-shrink-0"
+                :title="searchQuery.trim() ? (filteredBookmarks.length > 0 ? 'Open bookmark' : 'Search Google') : 'Search'"
               >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div
-                    :class="isDark ? 'bg-white/10 text-amber-400' : 'bg-amber-50 text-amber-600'"
-                    class="p-1.5 rounded-lg flex items-center justify-center flex-shrink-0"
-                  >
-                    <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                      <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
-                    </svg>
-                  </div>
-                  <span :class="isDark ? 'text-gray-400' : 'text-slate-500'" class="text-xs sm:text-sm font-normal truncate">
-                    Save a bookmark or paste link...
-                  </span>
-                </div>
+                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                </svg>
+              </button>
 
-                <div class="flex items-center gap-1 sm:gap-2 flex-shrink-0" @click.stop>
-                  <button
-                    @click="expandNoteCreator()"
-                    type="button"
-                    :class="isDark ? 'bg-[#303134] text-gray-200 hover:bg-[#3c4043]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
-                    class="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer"
-                    title="Add bookmark"
-                  >
-                    <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
-                      <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-                    </svg>
-                    <span>Add</span>
-                  </button>
-                </div>
-              </div>
+              <input
+                ref="searchInputRef"
+                v-model="searchQuery"
+                @keydown.enter.prevent="handleSearchEnter"
+                type="text"
+                placeholder="Search bookmarks"
+                :class="isDark ? 'text-[#e8eaed] placeholder-[#9aa0a6]' : 'text-[#202124] placeholder-[#5f6368]'"
+                class="w-full bg-transparent border-0 outline-none px-2.5 text-sm"
+              />
 
-              <!-- EXPANDED FORM VIEW -->
-              <div
-                v-else
-                class="space-y-3"
+              <!-- Search Google pill when no bookmarks found -->
+              <button
+                v-if="searchQuery.trim() && filteredBookmarks.length === 0"
+                @click="searchGoogle(searchQuery)"
+                type="button"
+                :class="isDark ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30' : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200'"
+                class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer transition flex-shrink-0 border mr-1"
+                title="No bookmark found. Press Enter or click to search Google"
               >
-                <!-- URL Input -->
-                <div
-                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
-                >
-                  <div
-                    class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                    :class="isDark ? 'bg-white/10' : 'bg-white'"
-                  >
-                    <img
-                      v-if="newLink.trim()"
-                      :src="faviconUrl(newLink)"
-                      alt="favicon"
-                      class="w-3.5 h-3.5 object-contain"
-                      @error="$event.target.style.display='none'"
-                    />
-                    <svg v-else :class="isDark ? 'text-gray-400' : 'text-slate-400'" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                      <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
-                    </svg>
-                  </div>
+                <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                </svg>
+                <span class="hidden md:inline text-[11px] font-normal">Search Google ↵</span>
+              </button>
 
-                  <input
-                    ref="newLinkInputRef"
-                    v-model="newLink"
-                    @input="handleLinkInput"
-                    @keydown.enter.prevent="saveNewNote"
-                    type="text"
-                    placeholder="URL (e.g. https://...)"
-                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
-                  />
+              <span
+                v-if="!searchQuery"
+                :class="isDark ? 'text-gray-500' : 'text-gray-400'"
+                class="hidden md:inline-block text-[10px] font-mono px-1 rounded font-medium"
+              >
+                Ctrl+K
+              </span>
 
-                  <button
-                    v-if="!newLink"
-                    @click="pasteClipboardUrl"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                    class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
-                    title="Paste from clipboard"
-                  >
-                    Paste
-                  </button>
-                  <button
-                    v-else
-                    @click="newLink = ''"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'"
-                    class="p-0.5 text-xs cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <!-- Title Input -->
-                <div
-                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
-                >
-                  <input
-                    v-model="newTitle"
-                    @keydown.enter.prevent="saveNewNote"
-                    type="text"
-                    placeholder="Title"
-                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-medium"
-                  />
-                  <span
-                    v-if="newLink.trim() && getDomain(newLink)"
-                    :class="isDark ? 'text-gray-400' : 'text-slate-500'"
-                    class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
-                  >
-                    {{ getDomain(newLink) }}
-                  </span>
-                </div>
-
-                <!-- Controls row -->
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div class="flex items-center gap-2">
-                    <!-- Folder selection -->
-                    <select
-                      v-model="newFolder"
-                      :class="isDark ? 'bg-[#202124] text-gray-200 border-white/10' : 'bg-white text-slate-800 border-slate-300'"
-                      class="outline-none cursor-pointer text-xs rounded-lg px-2 py-1 border"
-                    >
-                      <option value="General">General</option>
-                      <option v-for="folder in availableFolders" :key="folder" :value="folder">
-                        {{ folder }}
-                      </option>
-                    </select>
-
-                    <button
-                      @click="promptCreateFolder('create')"
-                      type="button"
-                      :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                      class="text-xs transition cursor-pointer"
-                    >
-                      + Label
-                    </button>
-                  </div>
-
-                  <!-- Color swatches -->
-                  <div class="flex items-center gap-1 ml-auto">
-                    <button
-                      v-for="c in KEEP_COLORS.slice(0, 6)"
-                      :key="c.name"
-                      @click="newColor = c.bg"
-                      :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
-                      :title="c.name"
-                      :class="newColor.toLowerCase() === c.bg.toLowerCase() ? 'ring-2 ring-amber-500' : ''"
-                      class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 cursor-pointer"
-                    ></button>
-                  </div>
-                </div>
-
-                <!-- Creation Actions -->
-                <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-end gap-2 pt-2 border-t">
-                  <button
-                    @click="resetNoteCreator"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-600 hover:text-slate-900'"
-                    class="px-3 py-1 text-xs font-medium rounded transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    @click="saveNewNote"
-                    type="button"
-                    :disabled="!newLink.trim() && !newTitle.trim()"
-                    :class="(!newLink.trim() && !newTitle.trim())
-                      ? (isDark ? 'bg-white/10 text-gray-500 cursor-not-allowed' : 'bg-slate-200 text-slate-400 cursor-not-allowed')
-                      : 'bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold cursor-pointer'"
-                    class="px-3.5 py-1 text-xs rounded-lg transition"
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
+              <button
+                v-if="searchQuery"
+                @click="searchQuery = ''"
+                type="button"
+                :class="isDark ? 'text-[#9aa0a6] hover:bg-[#3c4043]' : 'text-[#5f6368] hover:bg-gray-200'"
+                class="p-1 rounded transition cursor-pointer flex-shrink-0"
+                title="Clear search"
+              >
+                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                </svg>
+              </button>
             </div>
           </div>
 
@@ -2919,19 +3075,36 @@ onUnmounted(() => {
 
             <!-- Cards Grid for Pinned (Flat Minimal, No Shadows) -->
             <div
+              @dragover.prevent
+              @drop="handleSectionDrop($event, true)"
               :class="viewMode === 'grid'
-                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto'
-                : 'max-w-3xl mx-auto space-y-3'"
+                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[50px]'
+                : 'max-w-3xl mx-auto space-y-3 min-h-[50px]'"
             >
               <article
                 v-for="bookmark in pinnedBookmarks"
                 :key="bookmark.id"
                 :style="getCardStyle(bookmark.color)"
                 @click="openEditNote(bookmark)"
-                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-colors flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                :draggable="dragHandleHoveredId === bookmark.id"
+                @dragstart="handleDragStart($event, bookmark)"
+                @dragover.prevent="handleDragOver($event, bookmark)"
+                @dragenter.prevent="handleDragEnter($event, bookmark)"
+                @dragleave="handleDragLeave($event, bookmark)"
+                @drop="handleDrop($event, bookmark)"
+                @dragend="handleDragEnd"
+                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                :class="[
+                  draggedBookmark?.id === bookmark.id
+                    ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
+                    : '',
+                  dragOverBookmarkId === bookmark.id && draggedBookmark?.id !== bookmark.id
+                    ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
+                    : ''
+                ]"
               >
                 <div>
-                  <!-- Header: Site Favicon + Domain + Pin Button -->
+                  <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
                   <div class="flex items-center justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2 min-w-0">
                       <!-- Site Favicon -->
@@ -2966,26 +3139,47 @@ onUnmounted(() => {
                       </span>
                     </div>
 
-                    <!-- Pin Button -->
-                    <button
-                      @click.stop="togglePin(bookmark, $event)"
-                      type="button"
-                      :class="bookmark.pinned
-                        ? 'text-amber-500'
-                        : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
-                      class="p-1 rounded transition flex-shrink-0 cursor-pointer"
-                      :title="bookmark.pinned ? 'Unpin' : 'Pin'"
-                    >
-                      <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                        <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
-                      </svg>
-                    </button>
+                    <div class="flex items-center gap-0.5 flex-shrink-0">
+                      <!-- Drag Handle Button with Dragging Icon -->
+                      <button
+                        type="button"
+                        @mouseenter="dragHandleHoveredId = bookmark.id"
+                        @mouseleave="handleDragHandleLeave"
+                        @mousedown="dragHandleHoveredId = bookmark.id"
+                        @touchstart.passive="dragHandleHoveredId = bookmark.id"
+                        @click.stop
+                        :class="isDark ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10' : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'"
+                        class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
+                        title="Drag to sort"
+                        aria-label="Drag to sort"
+                      >
+                        <svg class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24">
+                          <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                        </svg>
+                      </button>
+
+                      <!-- Pin Button -->
+                      <button
+                        @click.stop="togglePin(bookmark, $event)"
+                        type="button"
+                        :class="bookmark.pinned
+                          ? 'text-amber-500'
+                          : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
+                        class="p-1 rounded transition flex-shrink-0 cursor-pointer"
+                        :title="bookmark.pinned ? 'Unpin' : 'Pin'"
+                      >
+                        <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                          <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
+                        </svg>
+                      </button>
+                    </div>
                   </div>
 
                   <!-- Bookmark Title -->
                   <h3
                     :class="isDark ? 'text-gray-100' : 'text-slate-900'"
-                    class="text-sm font-semibold leading-snug break-words mb-1.5"
+                    class="text-sm font-semibold leading-snug truncate mb-1.5"
+                    :title="bookmark.name"
                   >
                     {{ bookmark.name }}
                   </h3>
@@ -3190,19 +3384,36 @@ onUnmounted(() => {
             <!-- Cards Grid for Other Bookmarks (Flat Minimal, No Shadows) -->
             <div
               v-else
+              @dragover.prevent
+              @drop="handleSectionDrop($event, false)"
               :class="viewMode === 'grid'
-                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto'
-                : 'max-w-3xl mx-auto space-y-3'"
+                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[80px]'
+                : 'max-w-3xl mx-auto space-y-3 min-h-[80px]'"
             >
               <article
                 v-for="bookmark in otherBookmarks"
                 :key="bookmark.id"
                 :style="getCardStyle(bookmark.color)"
                 @click="openEditNote(bookmark)"
-                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-colors flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                :draggable="dragHandleHoveredId === bookmark.id"
+                @dragstart="handleDragStart($event, bookmark)"
+                @dragover.prevent="handleDragOver($event, bookmark)"
+                @dragenter.prevent="handleDragEnter($event, bookmark)"
+                @dragleave="handleDragLeave($event, bookmark)"
+                @drop="handleDrop($event, bookmark)"
+                @dragend="handleDragEnd"
+                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                :class="[
+                  draggedBookmark?.id === bookmark.id
+                    ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
+                    : '',
+                  dragOverBookmarkId === bookmark.id && draggedBookmark?.id !== bookmark.id
+                    ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
+                    : ''
+                ]"
               >
                 <div>
-                  <!-- Header: Site Favicon + Domain + Pin Button -->
+                  <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
                   <div class="flex items-center justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2 min-w-0">
                       <!-- Site Favicon -->
@@ -3237,26 +3448,47 @@ onUnmounted(() => {
                       </span>
                     </div>
 
-                    <!-- Pin Button -->
-                    <button
-                      @click.stop="togglePin(bookmark, $event)"
-                      type="button"
-                      :class="bookmark.pinned
-                        ? 'text-amber-500'
-                        : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
-                      class="p-1 rounded transition flex-shrink-0 cursor-pointer"
-                      :title="bookmark.pinned ? 'Unpin' : 'Pin'"
-                    >
-                      <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                        <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
-                      </svg>
-                    </button>
+                    <div class="flex items-center gap-0.5 flex-shrink-0">
+                      <!-- Drag Handle Button with Dragging Icon -->
+                      <button
+                        type="button"
+                        @mouseenter="dragHandleHoveredId = bookmark.id"
+                        @mouseleave="handleDragHandleLeave"
+                        @mousedown="dragHandleHoveredId = bookmark.id"
+                        @touchstart.passive="dragHandleHoveredId = bookmark.id"
+                        @click.stop
+                        :class="isDark ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10' : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'"
+                        class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
+                        title="Drag to sort"
+                        aria-label="Drag to sort"
+                      >
+                        <svg class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24">
+                          <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                        </svg>
+                      </button>
+
+                      <!-- Pin Button -->
+                      <button
+                        @click.stop="togglePin(bookmark, $event)"
+                        type="button"
+                        :class="bookmark.pinned
+                          ? 'text-amber-500'
+                          : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
+                        class="p-1 rounded transition flex-shrink-0 cursor-pointer"
+                        :title="bookmark.pinned ? 'Unpin' : 'Pin'"
+                      >
+                        <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                          <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
+                        </svg>
+                      </button>
+                    </div>
                   </div>
 
                   <!-- Bookmark Title -->
                   <h3
                     :class="isDark ? 'text-gray-100' : 'text-slate-900'"
-                    class="text-sm font-semibold leading-snug break-words mb-1.5"
+                    class="text-sm font-semibold leading-snug truncate mb-1.5"
+                    :title="bookmark.name"
                   >
                     {{ bookmark.name }}
                   </h3>
@@ -3490,6 +3722,20 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <!-- Notes / Say something about this bookmark -->
+            <div>
+              <label :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="block text-xs mb-1">Notes</label>
+              <textarea
+                v-model="editNotes"
+                rows="3"
+                placeholder="Say something about this bookmark..."
+                :class="isDark
+                  ? 'bg-black/20 border-white/10 text-gray-100 placeholder-gray-500 focus:border-amber-400/60 focus:bg-black/30'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white'"
+                class="w-full p-3 rounded-xl border text-xs sm:text-sm resize-none outline-none leading-relaxed transition-colors shadow-2xs"
+              ></textarea>
+            </div>
+
             <!-- Folder & Color row -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex items-center gap-2">
@@ -3532,7 +3778,7 @@ onUnmounted(() => {
             <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-between gap-2 pt-2.5 border-t">
               <button
                 v-if="editingBookmark"
-                @click="quickPublishBookmark(editingBookmark); isEditModalOpen = false;"
+                @click="handlePublishFromEditModal"
                 type="button"
                 :class="isDark ? 'hover:bg-white/10 text-amber-300' : 'hover:bg-amber-50 text-amber-700'"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"

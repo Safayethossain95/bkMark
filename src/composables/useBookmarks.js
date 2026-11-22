@@ -18,6 +18,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { computed, nextTick, ref } from "vue";
 import gsap from "gsap";
@@ -326,14 +327,88 @@ export function useBookmarks() {
     try {
       const q = query(collection(db, "bookmarks"), where("userId", "==", uid));
       const querySnapshot = await getDocs(q);
-      bookmarks.value = querySnapshot.docs.map((doc) => ({
+
+      let localOrder = null;
+      try {
+        const cached = localStorage.getItem(`bkmark_order_${uid}`);
+        if (cached) localOrder = JSON.parse(cached);
+      } catch (e) {}
+
+      const items = querySnapshot.docs.map((doc) => ({
         id: doc.id,
         ...doc.data(),
       }));
+
+      // Sort items by custom order, fallback to createdAt desc
+      items.sort((a, b) => {
+        if (localOrder && Array.isArray(localOrder)) {
+          const idxA = localOrder.indexOf(a.id);
+          const idxB = localOrder.indexOf(b.id);
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+        }
+
+        const orderA = a.order ?? a.sortOrder;
+        const orderB = b.order ?? b.sortOrder;
+        if (orderA !== undefined && orderB !== undefined) {
+          return orderA - orderB;
+        }
+        if (orderA !== undefined) return -1;
+        if (orderB !== undefined) return 1;
+
+        const timeA = a.createdAt?.seconds
+          ? a.createdAt.seconds * 1000
+          : a.createdAt
+          ? new Date(a.createdAt).getTime()
+          : 0;
+        const timeB = b.createdAt?.seconds
+          ? b.createdAt.seconds * 1000
+          : b.createdAt
+          ? new Date(b.createdAt).getTime()
+          : 0;
+        return timeB - timeA;
+      });
+
+      bookmarks.value = items;
     } catch (error) {
       console.error("Error loading bookmarks:", error);
     } finally {
       bookmarksLoading.value = false;
+    }
+  };
+
+  const saveBookmarksOrder = async (newList) => {
+    if (!newList || !newList.length) return;
+
+    // 1. Instant local persistence
+    try {
+      const uid = userId.value;
+      if (uid) {
+        const idList = newList.map((b) => b.id);
+        localStorage.setItem(`bkmark_order_${uid}`, JSON.stringify(idList));
+      }
+    } catch (err) {
+      console.warn("Error saving order to localStorage:", err);
+    }
+
+    // 2. Persist order index in Firestore in batches
+    if (!userId.value) return;
+
+    try {
+      const chunkSize = 400;
+      for (let i = 0; i < newList.length; i += chunkSize) {
+        const chunk = newList.slice(i, i + chunkSize);
+        const batch = writeBatch(db);
+        chunk.forEach((b, chunkIdx) => {
+          const globalIdx = i + chunkIdx;
+          const bRef = doc(db, "bookmarks", b.id);
+          batch.update(bRef, { order: globalIdx });
+        });
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn("Error persisting bookmark order to Firestore:", err);
     }
   };
 
@@ -664,9 +739,10 @@ export function useBookmarks() {
     const targetId = id || editingId.value;
     if (!targetId) return;
 
-    const fVal = payload?.folderName ?? folderName.value ?? "General";
-    const uVal = payload?.name ?? urlName.value;
-    const lVal = payload?.link ?? link.value;
+    const existing = bookmarks.value.find((b) => String(b.id) === String(targetId));
+    const fVal = payload?.folderName ?? existing?.folderName ?? folderName.value ?? "General";
+    const uVal = payload?.name ?? existing?.name ?? urlName.value;
+    const lVal = payload?.link ?? existing?.link ?? link.value;
 
     if (!uVal || !lVal) {
       alert("Please enter a bookmark title and URL");
@@ -699,9 +775,11 @@ export function useBookmarks() {
           link: lVal,
         };
       }
-      editingId.value = null;
-      clearForm();
-      formOpen.value = false;
+      if (editingId.value === targetId) {
+        editingId.value = null;
+        clearForm();
+        formOpen.value = false;
+      }
     } catch (error) {
       console.error("Error updating bookmark:", error);
       alert("Error updating bookmark. Please try again.");
@@ -730,6 +808,7 @@ export function useBookmarks() {
         folderName: fVal,
         name: uVal,
         link: lVal,
+        order: 0,
         createdAt: new Date(),
       };
       if (customPayload?.notes !== undefined) newDocData.notes = customPayload.notes;
@@ -738,10 +817,22 @@ export function useBookmarks() {
 
       const docRef = await addDoc(collection(db, "bookmarks"), newDocData);
 
-      bookmarks.value.push({
+      bookmarks.value.unshift({
         id: docRef.id,
         ...newDocData,
       });
+
+      // Re-index orders
+      bookmarks.value.forEach((b, idx) => {
+        b.order = idx;
+      });
+      try {
+        const uid = userId.value;
+        if (uid) {
+          const idList = bookmarks.value.map((b) => b.id);
+          localStorage.setItem(`bkmark_order_${uid}`, JSON.stringify(idList));
+        }
+      } catch (e) {}
 
       clearForm();
       formOpen.value = false;
@@ -1246,5 +1337,6 @@ export function useBookmarks() {
     initAuth,
     faviconUrl,
     getDomain,
+    saveBookmarksOrder,
   };
 }
