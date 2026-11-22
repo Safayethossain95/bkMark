@@ -256,24 +256,10 @@ function closeMobileSearch() {
 }
 
 function triggerMobileCreate() {
-  expandNoteCreator();
-  if (creatorCardRef.value) {
-    creatorCardRef.value.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
+  openAddBookmarkModal();
 }
 
-// Bookmark Creation Box State
-const isCreatingNote = ref(false);
-const creatorCardRef = ref(null);
-const newLinkInputRef = ref(null);
-const newTitle = ref("");
-const newLink = ref("");
-const newFolder = ref("");
-const newColor = ref("#ffffff");
-const newPinned = ref(false);
-const showCreateColorPicker = ref(false);
-
-// Edit Modal / Inline Edit
+// Edit Modal / Unified Bookmark Modal (Add & Edit)
 const isEditModalOpen = ref(false);
 const editingBookmark = ref(null);
 const editTitle = ref("");
@@ -481,59 +467,43 @@ async function changeCardColor(bookmark, colorHex) {
   }
 }
 
-// Expand Creation Card
-function expandNoteCreator() {
-  isCreatingNote.value = true;
-  newFolder.value =
+// Unified Bookmark Modal (Add & Edit)
+function openAddBookmarkModal() {
+  editingBookmark.value = null;
+  editTitle.value = "";
+  editLink.value = "";
+  editNotes.value = "";
+  editFolder.value =
     selectedFolderFilter.value !== "ALL" &&
     selectedFolderFilter.value !== "SHARED" &&
-    selectedFolderFilter.value !== "RECENT"
+    selectedFolderFilter.value !== "RECENT" &&
+    selectedFolderFilter.value !== "FEED"
       ? selectedFolderFilter.value
       : "General";
-
-  nextTick(() => {
-    newLinkInputRef.value?.focus({ preventScroll: true });
-  });
+  editColor.value = "#ffffff";
+  editPinned.value = false;
+  isEditModalOpen.value = true;
 }
 
-function closeNoteCreator() {
-  if (newTitle.value.trim() || newLink.value.trim()) {
-    saveNewNote();
-  } else {
-    resetNoteCreator();
-  }
-}
+const expandNoteCreator = openAddBookmarkModal;
 
-function resetNoteCreator() {
-  isCreatingNote.value = false;
-  newTitle.value = "";
-  newLink.value = "";
-  newFolder.value = "";
-  newColor.value = "#ffffff";
-  newPinned.value = false;
-  showCreateColorPicker.value = false;
-}
-
-function handleLinkInput() {
-  if (!newTitle.value.trim() && newLink.value.trim()) {
-    try {
-      let raw = newLink.value.trim();
-      if (!/^https?:\/\//i.test(raw)) raw = `https://${raw}`;
-      const hostname = new URL(raw).hostname.replace(/^www\./, "");
-      const brand = hostname.split(".")[0];
-      if (brand) {
-        newTitle.value = brand.charAt(0).toUpperCase() + brand.slice(1);
-      }
-    } catch (e) {}
-  }
+function openEditNote(bookmark) {
+  editingBookmark.value = bookmark;
+  editTitle.value = bookmark.name || "";
+  editLink.value = bookmark.link || "";
+  editNotes.value = bookmark.notes || "";
+  editFolder.value = bookmark.folderName || "General";
+  editColor.value = bookmark.color || "#ffffff";
+  editPinned.value = Boolean(bookmark.pinned);
+  isEditModalOpen.value = true;
 }
 
 async function pasteClipboardUrl() {
   try {
     const text = await navigator.clipboard.readText();
     if (text) {
-      newLink.value = text.trim();
-      handleLinkInput();
+      editLink.value = text.trim();
+      handleEditLinkInput();
     }
   } catch (e) {}
 }
@@ -552,52 +522,7 @@ function handleEditLinkInput() {
   }
 }
 
-// Save New Bookmark
-async function saveNewNote() {
-  if (!newTitle.value.trim() && !newLink.value.trim()) {
-    resetNoteCreator();
-    return;
-  }
-
-  let formattedLink = newLink.value.trim();
-  if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
-    formattedLink = `https://${formattedLink}`;
-  }
-
-  const fallbackTitle = formattedLink ? getDomain(formattedLink) : "Untitled Bookmark";
-
-  const payload = {
-    name: newTitle.value.trim() || fallbackTitle,
-    link: formattedLink || "https://google.com",
-    folderName: newFolder.value.trim() || "General",
-    color: newColor.value,
-    pinned: newPinned.value,
-  };
-
-  try {
-    await addBookmark(payload);
-    showToast(`Saved "${payload.name}"`);
-  } catch (err) {
-    showToast("Failed to save bookmark");
-  }
-
-  resetNoteCreator();
-}
-
-// Edit Bookmark Modal
-function openEditNote(bookmark) {
-  editingBookmark.value = bookmark;
-  editTitle.value = bookmark.name || "";
-  editLink.value = bookmark.link || "";
-  editNotes.value = bookmark.notes || "";
-  editFolder.value = bookmark.folderName || "General";
-  editColor.value = bookmark.color || "#ffffff";
-  editPinned.value = Boolean(bookmark.pinned);
-  isEditModalOpen.value = true;
-}
-
 async function saveEditNote() {
-  if (!editingBookmark.value) return;
   let formattedLink = editLink.value.trim();
   if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
     formattedLink = `https://${formattedLink}`;
@@ -605,21 +530,45 @@ async function saveEditNote() {
 
   const fallbackTitle = formattedLink ? getDomain(formattedLink) : "Untitled Bookmark";
 
-  const payload = {
-    name: editTitle.value.trim() || fallbackTitle,
-    link: formattedLink || "https://google.com",
-    folderName: editFolder.value.trim() || "General",
-    notes: editNotes.value.trim(),
-    color: editColor.value,
-    pinned: editPinned.value,
-  };
+  if (editingBookmark.value) {
+    const payload = {
+      name: editTitle.value.trim() || fallbackTitle,
+      link: formattedLink || "https://google.com",
+      folderName: editFolder.value.trim() || "General",
+      notes: editNotes.value.trim(),
+      color: editColor.value,
+      pinned: editPinned.value,
+    };
 
-  try {
-    await updateBookmark(editingBookmark.value.id, payload);
-    showToast(`Updated "${payload.name}"`);
-  } catch (err) {
-    showToast("Failed to update bookmark");
+    try {
+      await updateBookmark(editingBookmark.value.id, payload);
+      showToast(`Updated "${payload.name}"`);
+    } catch (err) {
+      showToast("Failed to update bookmark");
+    }
+  } else {
+    if (!editTitle.value.trim() && !formattedLink) {
+      showToast("Please enter a title or URL");
+      return;
+    }
+
+    const payload = {
+      name: editTitle.value.trim() || fallbackTitle,
+      link: formattedLink || "https://google.com",
+      folderName: editFolder.value.trim() || "General",
+      notes: editNotes.value.trim(),
+      color: editColor.value,
+      pinned: editPinned.value,
+    };
+
+    try {
+      await addBookmark(payload);
+      showToast(`Saved "${payload.name}"`);
+    } catch (err) {
+      showToast("Failed to save bookmark");
+    }
   }
+
   isEditModalOpen.value = false;
   editingBookmark.value = null;
 }
@@ -993,11 +942,9 @@ function handleKeydown(e) {
       closeEditLabelsModal();
       return;
     }
-    if (isCreatingNote.value) {
-      closeNoteCreator();
-    }
     if (isEditModalOpen.value) {
       isEditModalOpen.value = false;
+      editingBookmark.value = null;
     }
     showGoogleAppsMenu.value = false;
     activeColorPickerCardId.value = null;
@@ -1431,215 +1378,8 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Center: Bookmark Creation Bar (Swapped from canvas) -->
-          <div
-            class="flex-1 max-w-[600px] mx-2 sm:mx-6 relative"
-            :class="!isCreatingNote ? 'hidden sm:flex' : 'flex'"
-          >
-            <!-- Invisible height spacer to keep header layout 100% stable when expanded -->
-            <div v-if="isCreatingNote" class="h-10 w-full invisible pointer-events-none" aria-hidden="true"></div>
-
-            <!-- COLLAPSED TRIGGER VIEW (Flat Minimal Header Bar) -->
-            <div
-              v-if="!isCreatingNote"
-              @click="expandNoteCreator"
-              :class="[
-                isDark
-                  ? 'bg-[#303134] border-[#3c4043] hover:border-[#5f6368] text-gray-300'
-                  : 'bg-[#f1f3f4] border-transparent hover:bg-[#e8eaed] text-slate-700',
-                'w-full flex items-center justify-between rounded-xl h-10 px-3 border cursor-pointer transition-colors shadow-none select-none'
-              ]"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div
-                  :class="isDark ? 'text-amber-400' : 'text-amber-600'"
-                  class="flex items-center justify-center flex-shrink-0"
-                >
-                  <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
-                  </svg>
-                </div>
-                <span :class="isDark ? 'text-gray-400' : 'text-slate-500'" class="text-xs sm:text-sm font-normal truncate">
-                  Save a bookmark or paste link...
-                </span>
-              </div>
-
-              <div class="flex items-center gap-1 sm:gap-2 flex-shrink-0" @click.stop>
-                <button
-                  @click="expandNoteCreator()"
-                  type="button"
-                  :class="isDark ? 'bg-white/10 text-gray-200 hover:bg-white/20' : 'bg-white text-slate-700 hover:bg-slate-50 shadow-sm border border-slate-200/80'"
-                  class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer"
-                  title="Add bookmark"
-                >
-                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
-                    <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-                  </svg>
-                  <span>Add</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Click-outside Backdrop when Form is Expanded -->
-            <div
-              v-if="isCreatingNote"
-              class="fixed inset-0 z-40 bg-black/20 dark:bg-black/50 transition-opacity"
-              @click="closeNoteCreator"
-            ></div>
-
-            <!-- EXPANDED FLOATING FORM (Overflows header cleanly without altering header height or UI) -->
-            <div
-              v-if="isCreatingNote"
-              ref="creatorCardRef"
-              :style="getCardStyle(newColor)"
-              :class="[
-                isDark
-                  ? 'bg-[#202124] border-[#3c4043] text-gray-200 shadow-2xl shadow-black/60'
-                  : 'bg-white border-[#dadce0] text-slate-800 shadow-2xl shadow-slate-900/20',
-                'fixed inset-x-3 top-3 sm:absolute sm:inset-x-0 sm:top-0 z-50 rounded-xl border p-4 transition-all max-h-[85vh] overflow-y-auto'
-              ]"
-              @click.stop
-            >
-              <div class="space-y-3">
-                <!-- URL Input -->
-                <div
-                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
-                >
-                  <div
-                    class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                    :class="isDark ? 'bg-white/10' : 'bg-white'"
-                  >
-                    <img
-                      v-if="newLink.trim()"
-                      :src="faviconUrl(newLink)"
-                      alt="favicon"
-                      class="w-3.5 h-3.5 object-contain"
-                      @error="$event.target.style.display='none'"
-                    />
-                    <svg v-else :class="isDark ? 'text-gray-400' : 'text-slate-400'" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                      <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
-                    </svg>
-                  </div>
-
-                  <input
-                    ref="newLinkInputRef"
-                    v-model="newLink"
-                    @input="handleLinkInput"
-                    @keydown.enter.prevent="saveNewNote"
-                    type="text"
-                    placeholder="URL (e.g. https://...)"
-                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
-                  />
-
-                  <button
-                    v-if="!newLink"
-                    @click="pasteClipboardUrl"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                    class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
-                    title="Paste from clipboard"
-                  >
-                    Paste
-                  </button>
-                  <button
-                    v-else
-                    @click="newLink = ''"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'"
-                    class="p-0.5 text-xs cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <!-- Title Input -->
-                <div
-                  :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
-                >
-                  <input
-                    v-model="newTitle"
-                    @keydown.enter.prevent="saveNewNote"
-                    type="text"
-                    placeholder="Title"
-                    :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-medium"
-                  />
-                  <span
-                    v-if="newLink.trim() && getDomain(newLink)"
-                    :class="isDark ? 'text-gray-400' : 'text-slate-500'"
-                    class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
-                  >
-                    {{ getDomain(newLink) }}
-                  </span>
-                </div>
-
-                <!-- Controls row -->
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div class="flex items-center gap-2">
-                    <!-- Folder selection -->
-                    <select
-                      v-model="newFolder"
-                      :class="isDark ? 'bg-[#202124] text-gray-200 border-white/10' : 'bg-white text-slate-800 border-slate-300'"
-                      class="outline-none cursor-pointer text-xs rounded-lg px-2 py-1 border"
-                    >
-                      <option value="General">General</option>
-                      <option v-for="folder in availableFolders" :key="folder" :value="folder">
-                        {{ folder }}
-                      </option>
-                    </select>
-
-                    <button
-                      @click="promptCreateFolder('create')"
-                      type="button"
-                      :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                      class="text-xs transition cursor-pointer"
-                    >
-                      + Label
-                    </button>
-                  </div>
-
-                  <!-- Color swatches -->
-                  <div class="flex items-center gap-1 ml-auto">
-                    <button
-                      v-for="c in KEEP_COLORS.slice(0, 6)"
-                      :key="c.name"
-                      @click="newColor = c.bg"
-                      :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
-                      :title="c.name"
-                      :class="newColor.toLowerCase() === c.bg.toLowerCase() ? 'ring-2 ring-amber-500' : ''"
-                      class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 cursor-pointer"
-                    ></button>
-                  </div>
-                </div>
-
-                <!-- Creation Actions -->
-                <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-end gap-2 pt-2 border-t">
-                  <button
-                    @click="resetNoteCreator"
-                    type="button"
-                    :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-600 hover:text-slate-900'"
-                    class="px-3 py-1 text-xs font-medium rounded transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    @click="saveNewNote"
-                    type="button"
-                    :disabled="!newLink.trim() && !newTitle.trim()"
-                    :class="(!newLink.trim() && !newTitle.trim())
-                      ? (isDark ? 'bg-white/10 text-gray-500 cursor-not-allowed' : 'bg-slate-200 text-slate-400 cursor-not-allowed')
-                      : 'bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold cursor-pointer'"
-                    class="px-3.5 py-1 text-xs rounded-lg transition"
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <!-- Center spacer -->
+          <div class="flex-1"></div>
 
           <!-- Right: Action Icons & Avatar -->
           <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
@@ -1654,6 +1394,22 @@ onUnmounted(() => {
               <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
                 <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
               </svg>
+            </button>
+
+            <!-- Add Bookmark Action Button -->
+            <button
+              @click="expandNoteCreator()"
+              type="button"
+              :class="isDark
+                ? 'bg-[#303134] hover:bg-[#3c4043] text-gray-100 border-[#44484d]'
+                : 'bg-[#f1f3f4] hover:bg-[#e8eaed] text-slate-800 border-slate-200'"
+              class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border shadow-none"
+              title="Add bookmark"
+            >
+              <svg class="w-3.5 h-3.5 fill-current text-amber-500" viewBox="0 0 20 20">
+                <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
+              </svg>
+              <span>Add</span>
             </button>
 
             <!-- Refresh Button -->
@@ -3642,7 +3398,7 @@ onUnmounted(() => {
 
           <!-- Mobile Floating Action Button -->
           <button
-            v-if="isMobile && !isCreatingNote"
+            v-if="isMobile && !isEditModalOpen"
             @click="triggerMobileCreate"
             type="button"
             class="fixed bottom-14 right-4 z-40 h-12 w-12 rounded-xl bg-amber-400 hover:bg-amber-500 active:scale-95 text-slate-950 flex items-center justify-center transition cursor-pointer border border-amber-500/30"
@@ -3670,7 +3426,7 @@ onUnmounted(() => {
             >
             <!-- Modal Header -->
             <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-between gap-3 border-b pb-2.5">
-              <span class="text-sm font-semibold">Edit Bookmark</span>
+              <span class="text-sm font-semibold">{{ editingBookmark ? 'Edit Bookmark' : 'Add Bookmark' }}</span>
 
               <button
                 @click="editPinned = !editPinned"
@@ -3694,14 +3450,51 @@ onUnmounted(() => {
                 :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
                 class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
               >
+                <div
+                  class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
+                  :class="isDark ? 'bg-white/10' : 'bg-white'"
+                >
+                  <img
+                    v-if="editLink.trim()"
+                    :src="faviconUrl(editLink)"
+                    alt="favicon"
+                    class="w-3.5 h-3.5 object-contain"
+                    @error="$event.target.style.display='none'"
+                  />
+                  <svg v-else :class="isDark ? 'text-gray-400' : 'text-slate-400'" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+                  </svg>
+                </div>
+
                 <input
                   v-model="editLink"
                   @input="handleEditLinkInput"
+                  @keydown.enter.prevent="saveEditNote"
                   type="text"
                   placeholder="https://..."
                   :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
                   class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
                 />
+
+                <button
+                  v-if="!editLink"
+                  @click="pasteClipboardUrl"
+                  type="button"
+                  :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
+                  class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
+                  title="Paste from clipboard"
+                >
+                  Paste
+                </button>
+                <button
+                  v-else
+                  @click="editLink = ''"
+                  type="button"
+                  :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'"
+                  class="p-0.5 text-xs cursor-pointer"
+                >
+                  ✕
+                </button>
               </div>
             </div>
 
@@ -3714,11 +3507,19 @@ onUnmounted(() => {
               >
                 <input
                   v-model="editTitle"
+                  @keydown.enter.prevent="saveEditNote"
                   type="text"
                   placeholder="Title"
                   :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400 font-medium'"
                   class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm"
                 />
+                <span
+                  v-if="editLink.trim() && getDomain(editLink)"
+                  :class="isDark ? 'text-gray-400' : 'text-slate-500'"
+                  class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
+                >
+                  {{ getDomain(editLink) }}
+                </span>
               </div>
             </div>
 
