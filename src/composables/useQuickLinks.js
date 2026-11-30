@@ -1,0 +1,251 @@
+import { ref, watch } from 'vue';
+
+const STORAGE_KEY = 'bkmark_quick_links_v1';
+
+export const DEFAULT_QUICK_LINKS = [
+  {
+    id: 'gmail',
+    title: 'Gmail',
+    url: 'https://mail.google.com',
+    icon: '/icons/quicklinks/gmail.png',
+  },
+  {
+    id: 'youtube',
+    title: 'YouTube',
+    url: 'https://www.youtube.com',
+    icon: '/icons/quicklinks/youtube.png',
+  },
+  {
+    id: 'github',
+    title: 'GitHub',
+    url: 'https://github.com',
+    icon: '/icons/quicklinks/github.png',
+  },
+  {
+    id: 'gemini',
+    title: 'Gemini',
+    url: 'https://gemini.google.com',
+    icon: '/icons/quicklinks/gemini.png',
+  },
+  {
+    id: 'facebook',
+    title: 'Facebook',
+    url: 'https://www.facebook.com',
+    icon: '/icons/quicklinks/facebook.png',
+  },
+  {
+    id: 'keep',
+    title: 'Google Keep',
+    url: 'https://keep.google.com',
+    icon: '/icons/quicklinks/keep.png',
+  },
+  {
+    id: 'sheets',
+    title: 'Google Sheets',
+    url: 'https://sheets.google.com',
+    icon: '/icons/quicklinks/sheets.png',
+  },
+];
+
+// Shared singleton state
+const quickLinks = ref([]);
+const isQuickLinksModalOpen = ref(false);
+const isFetchingIcon = ref(false);
+
+function loadQuickLinks() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        quickLinks.value = parsed;
+        return;
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to parse saved quick links:', e);
+  }
+  // Fallback to default links
+  quickLinks.value = JSON.parse(JSON.stringify(DEFAULT_QUICK_LINKS));
+  saveQuickLinks();
+}
+
+function saveQuickLinks() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(quickLinks.value));
+  } catch (e) {
+    console.warn('Failed to save quick links:', e);
+  }
+}
+
+// Watch and persist
+watch(
+  quickLinks,
+  () => {
+    saveQuickLinks();
+  },
+  { deep: true }
+);
+
+/**
+ * Fetch icon from website/icon provider and convert to Base64 Data URL so it is stored permanently in localStorage.
+ * This guarantees the icon is fetched over the network only once.
+ */
+export async function fetchAndCacheIcon(url) {
+  if (!url || !url.trim()) return '';
+
+  let hostname = '';
+  try {
+    let cleanUrl = url.trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      cleanUrl = `https://${cleanUrl}`;
+    }
+    hostname = new URL(cleanUrl).hostname;
+  } catch (e) {
+    return '';
+  }
+
+  isFetchingIcon.value = true;
+  const sources = [
+    `https://unavatar.io/${hostname}`,
+    `https://icon.horse/icon/${hostname}`,
+  ];
+
+  for (const src of sources) {
+    try {
+      const resp = await fetch(src, { mode: 'cors' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        if (blob && blob.size > 0) {
+          const dataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(blob);
+          });
+          if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:image')) {
+            isFetchingIcon.value = false;
+            return dataUrl;
+          }
+        }
+      }
+    } catch (err) {
+      // Try next source
+    }
+  }
+
+  isFetchingIcon.value = false;
+  // Fallback to high-res Google favicon service URL
+  return `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
+}
+
+// Auto-load on initial import
+loadQuickLinks();
+
+export function useQuickLinks() {
+  function openQuickLinksModal() {
+    isQuickLinksModalOpen.value = true;
+  }
+
+  function closeQuickLinksModal() {
+    isQuickLinksModalOpen.value = false;
+  }
+
+  async function addQuickLink({ title, url, icon }) {
+    let formattedUrl = (url || '').trim();
+    if (formattedUrl && !/^https?:\/\//i.test(formattedUrl)) {
+      formattedUrl = `https://${formattedUrl}`;
+    }
+
+    let finalTitle = (title || '').trim();
+    if (!finalTitle && formattedUrl) {
+      try {
+        const host = new URL(formattedUrl).hostname.replace(/^www\./, '');
+        const brand = host.split('.')[0];
+        finalTitle = brand.charAt(0).toUpperCase() + brand.slice(1);
+      } catch (e) {
+        finalTitle = 'Link';
+      }
+    }
+
+    let finalIcon = icon;
+    if (!finalIcon && formattedUrl) {
+      finalIcon = await fetchAndCacheIcon(formattedUrl);
+    }
+
+    const newItem = {
+      id: `ql_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      title: finalTitle || 'Quick Link',
+      url: formattedUrl,
+      icon: finalIcon || `https://www.google.com/s2/favicons?domain=${formattedUrl}&sz=128`,
+    };
+
+    quickLinks.value.push(newItem);
+    saveQuickLinks();
+    return newItem;
+  }
+
+  async function updateQuickLink(id, { title, url, icon }) {
+    const index = quickLinks.value.findIndex((item) => item.id === id);
+    if (index === -1) return;
+
+    let formattedUrl = (url || '').trim();
+    if (formattedUrl && !/^https?:\/\//i.test(formattedUrl)) {
+      formattedUrl = `https://${formattedUrl}`;
+    }
+
+    const existing = quickLinks.value[index];
+    let finalIcon = icon !== undefined ? icon : existing.icon;
+
+    // If URL changed and icon was not explicitly provided, re-fetch and cache
+    if (formattedUrl !== existing.url && (!icon || icon === existing.icon)) {
+      finalIcon = await fetchAndCacheIcon(formattedUrl);
+    }
+
+    quickLinks.value[index] = {
+      ...existing,
+      title: (title || '').trim() || existing.title,
+      url: formattedUrl || existing.url,
+      icon: finalIcon || existing.icon,
+    };
+    saveQuickLinks();
+  }
+
+  function deleteQuickLink(id) {
+    quickLinks.value = quickLinks.value.filter((item) => item.id !== id);
+    saveQuickLinks();
+  }
+
+  function moveQuickLink(fromIndex, toIndex) {
+    if (
+      fromIndex < 0 ||
+      fromIndex >= quickLinks.value.length ||
+      toIndex < 0 ||
+      toIndex >= quickLinks.value.length
+    ) {
+      return;
+    }
+    const item = quickLinks.value.splice(fromIndex, 1)[0];
+    quickLinks.value.splice(toIndex, 0, item);
+    saveQuickLinks();
+  }
+
+  function resetQuickLinks() {
+    quickLinks.value = JSON.parse(JSON.stringify(DEFAULT_QUICK_LINKS));
+    saveQuickLinks();
+  }
+
+  return {
+    quickLinks,
+    isQuickLinksModalOpen,
+    isFetchingIcon,
+    openQuickLinksModal,
+    closeQuickLinksModal,
+    addQuickLink,
+    updateQuickLink,
+    deleteQuickLink,
+    moveQuickLink,
+    resetQuickLinks,
+    fetchAndCacheIcon,
+  };
+}

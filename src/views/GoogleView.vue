@@ -2,7 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import AccountModal from "../components/AccountModal.vue";
 import LoginPanel from "../components/LoginPanel.vue";
-import { useBookmarks, applyThemeToDocument, normalizeEmail } from "../composables/useBookmarks";
+import QuickLinksModal from "../components/QuickLinksModal.vue";
+import {
+  useBookmarks,
+  applyThemeToDocument,
+  normalizeEmail,
+} from "../composables/useBookmarks";
+import { useQuickLinks } from "../composables/useQuickLinks";
 
 const {
   bookmarks,
@@ -60,6 +66,18 @@ const {
   saveBookmarksOrder,
 } = useBookmarks();
 
+// Quick Links State & Helpers
+const { quickLinks, openQuickLinksModal, isQuickLinksModalOpen } =
+  useQuickLinks();
+
+function onQuickLinkIconError(e, item) {
+  try {
+    const raw = item.url.startsWith("http") ? item.url : `https://${item.url}`;
+    const hostname = new URL(raw).hostname;
+    e.target.src = `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
+  } catch (err) {}
+}
+
 // Bookmark Drag & Drop Sorting State
 const draggedBookmark = ref(null);
 const dragOverBookmarkId = ref(null);
@@ -100,7 +118,10 @@ function handleDragLeave(e, bookmark) {
 
 function handleDrop(e, targetBookmark) {
   e.preventDefault();
-  if (!draggedBookmark.value || draggedBookmark.value.id === targetBookmark.id) {
+  if (
+    !draggedBookmark.value ||
+    draggedBookmark.value.id === targetBookmark.id
+  ) {
     handleDragEnd();
     return;
   }
@@ -120,7 +141,11 @@ function handleDrop(e, targetBookmark) {
   // Remove source item and insert at target position (pure sorting)
   const [movedItem] = currentList.splice(sourceIndex, 1);
   const newTargetIndex = currentList.findIndex((b) => b.id === targetId);
-  currentList.splice(newTargetIndex >= 0 ? newTargetIndex : targetIndex, 0, movedItem);
+  currentList.splice(
+    newTargetIndex >= 0 ? newTargetIndex : targetIndex,
+    0,
+    movedItem,
+  );
 
   // Re-index order
   currentList.forEach((b, idx) => {
@@ -161,7 +186,10 @@ function handleSectionDrop(e, targetPinnedState) {
   const [movedItem] = currentList.splice(sourceIndex, 1);
 
   if (targetPinnedState) {
-    const lastPinnedIndex = currentList.reduce((acc, b, idx) => b.pinned ? idx : acc, -1);
+    const lastPinnedIndex = currentList.reduce(
+      (acc, b, idx) => (b.pinned ? idx : acc),
+      -1,
+    );
     currentList.splice(lastPinnedIndex + 1, 0, movedItem);
   } else {
     const firstOtherIndex = currentList.findIndex((b) => !b.pinned);
@@ -184,18 +212,90 @@ function handleSectionDrop(e, targetPinnedState) {
 
 // bk Keep Minimal Flat Color Tokens (No Heavy Glows)
 const KEEP_COLORS = [
-  { name: "Default", bg: "#ffffff", darkBg: "#202124", border: "#dadce0", darkBorder: "#3c4043" },
-  { name: "Coral", bg: "#fce8e6", darkBg: "#4a2422", border: "#f28b82", darkBorder: "#683330" },
-  { name: "Peach", bg: "#feefe3", darkBg: "#4a3217", border: "#fbbc04", darkBorder: "#684820" },
-  { name: "Sand", bg: "#fef7e0", darkBg: "#4a4417", border: "#fff475", darkBorder: "#6b6221" },
-  { name: "Mint", bg: "#e6f4ea", darkBg: "#234024", border: "#a8dab5", darkBorder: "#345c36" },
-  { name: "Sage", bg: "#e0f2f1", darkBg: "#173b38", border: "#80cbc4", darkBorder: "#235551" },
-  { name: "Fog", bg: "#e8f0fe", darkBg: "#1e3048", border: "#aecbfa", darkBorder: "#2d4566" },
-  { name: "Storm", bg: "#e1f5fe", darkBg: "#1a3644", border: "#81d4fa", darkBorder: "#274f63" },
-  { name: "Dusk", bg: "#f3e8fd", darkBg: "#35224a", border: "#d7aefb", darkBorder: "#4c3269" },
-  { name: "Blossom", bg: "#fce4ec", darkBg: "#461d36", border: "#f48fb1", darkBorder: "#632b4d" },
-  { name: "Clay", bg: "#efebe9", darkBg: "#372d29", border: "#bcaaa4", darkBorder: "#4f413b" },
-  { name: "Chalk", bg: "#f1f3f4", darkBg: "#2d3034", border: "#dadce0", darkBorder: "#44484d" },
+  {
+    name: "Default",
+    bg: "#ffffff",
+    darkBg: "#202124",
+    border: "#dadce0",
+    darkBorder: "#3c4043",
+  },
+  {
+    name: "Coral",
+    bg: "#fce8e6",
+    darkBg: "#4a2422",
+    border: "#f28b82",
+    darkBorder: "#683330",
+  },
+  {
+    name: "Peach",
+    bg: "#feefe3",
+    darkBg: "#4a3217",
+    border: "#fbbc04",
+    darkBorder: "#684820",
+  },
+  {
+    name: "Sand",
+    bg: "#fef7e0",
+    darkBg: "#4a4417",
+    border: "#fff475",
+    darkBorder: "#6b6221",
+  },
+  {
+    name: "Mint",
+    bg: "#e6f4ea",
+    darkBg: "#234024",
+    border: "#a8dab5",
+    darkBorder: "#345c36",
+  },
+  {
+    name: "Sage",
+    bg: "#e0f2f1",
+    darkBg: "#173b38",
+    border: "#80cbc4",
+    darkBorder: "#235551",
+  },
+  {
+    name: "Fog",
+    bg: "#e8f0fe",
+    darkBg: "#1e3048",
+    border: "#aecbfa",
+    darkBorder: "#2d4566",
+  },
+  {
+    name: "Storm",
+    bg: "#e1f5fe",
+    darkBg: "#1a3644",
+    border: "#81d4fa",
+    darkBorder: "#274f63",
+  },
+  {
+    name: "Dusk",
+    bg: "#f3e8fd",
+    darkBg: "#35224a",
+    border: "#d7aefb",
+    darkBorder: "#4c3269",
+  },
+  {
+    name: "Blossom",
+    bg: "#fce4ec",
+    darkBg: "#461d36",
+    border: "#f48fb1",
+    darkBorder: "#632b4d",
+  },
+  {
+    name: "Clay",
+    bg: "#efebe9",
+    darkBg: "#372d29",
+    border: "#bcaaa4",
+    darkBorder: "#4f413b",
+  },
+  {
+    name: "Chalk",
+    bg: "#f1f3f4",
+    darkBg: "#2d3034",
+    border: "#dadce0",
+    darkBorder: "#44484d",
+  },
 ];
 
 // UI Layout & Theme State
@@ -327,7 +427,7 @@ const filteredBookmarks = computed(() => {
         (b.name || "").toLowerCase().includes(q) ||
         (b.folderName || "").toLowerCase().includes(q) ||
         (b.link || "").toLowerCase().includes(q) ||
-        (b.notes || "").toLowerCase().includes(q)
+        (b.notes || "").toLowerCase().includes(q),
     );
   }
 
@@ -339,7 +439,9 @@ const filteredBookmarks = computed(() => {
   } else if (selectedFolderFilter.value === "FEED") {
     list = [];
   } else if (selectedFolderFilter.value !== "ALL") {
-    list = list.filter((b) => (b.folderName || "General") === selectedFolderFilter.value);
+    list = list.filter(
+      (b) => (b.folderName || "General") === selectedFolderFilter.value,
+    );
   }
 
   return list;
@@ -356,15 +458,22 @@ const otherBookmarks = computed(() => {
 
 // Counts
 const totalCount = computed(() => bookmarks.value.length);
-const sharedCount = computed(() => bookmarks.value.filter((b) => b.shared || b.folderName === "Shared with Me").length);
+const sharedCount = computed(
+  () =>
+    bookmarks.value.filter((b) => b.shared || b.folderName === "Shared with Me")
+      .length,
+);
 
 function getFolderCount(folder) {
-  return bookmarks.value.filter((b) => (b.folderName || "General") === folder).length;
+  return bookmarks.value.filter((b) => (b.folderName || "General") === folder)
+    .length;
 }
 
 // Card Style Generator (Flat minimal, zero shadow)
 function getCardStyle(colorHex) {
-  const c = KEEP_COLORS.find((item) => (item.bg || "").toLowerCase() === (colorHex || "").toLowerCase());
+  const c = KEEP_COLORS.find(
+    (item) => (item.bg || "").toLowerCase() === (colorHex || "").toLowerCase(),
+  );
   if (isDark.value) {
     return {
       backgroundColor: c ? c.darkBg : "#202124",
@@ -415,19 +524,32 @@ function getLinkTypeBadge(bookmark) {
   const titleStr = (bookmark.name || "").toLowerCase();
   const folderStr = (bookmark.folderName || "").toLowerCase();
 
-  if (urlStr.includes(".pdf") || titleStr.includes("pdf") || folderStr.includes("book")) {
+  if (
+    urlStr.includes(".pdf") ||
+    titleStr.includes("pdf") ||
+    folderStr.includes("book")
+  ) {
     return { label: "PDF", icon: "📄" };
   }
   if (urlStr.includes("github.com") || urlStr.includes("gitlab.com")) {
     return { label: "Repo", icon: "💻" };
   }
-  if (urlStr.includes("youtube.com") || urlStr.includes("youtu.be") || urlStr.includes("vimeo.com")) {
+  if (
+    urlStr.includes("youtube.com") ||
+    urlStr.includes("youtu.be") ||
+    urlStr.includes("vimeo.com")
+  ) {
     return { label: "Video", icon: "▶" };
   }
   if (urlStr.includes("twitter.com") || urlStr.includes("x.com")) {
     return { label: "Social", icon: "𝕏" };
   }
-  if (urlStr.includes("medium.com") || urlStr.includes("dev.to") || urlStr.includes("substack.com") || urlStr.includes("blog")) {
+  if (
+    urlStr.includes("medium.com") ||
+    urlStr.includes("dev.to") ||
+    urlStr.includes("substack.com") ||
+    urlStr.includes("blog")
+  ) {
     return { label: "Article", icon: "📰" };
   }
   if (urlStr.includes("figma.com") || urlStr.includes("dribbble.com")) {
@@ -528,7 +650,9 @@ async function saveEditNote() {
     formattedLink = `https://${formattedLink}`;
   }
 
-  const fallbackTitle = formattedLink ? getDomain(formattedLink) : "Untitled Bookmark";
+  const fallbackTitle = formattedLink
+    ? getDomain(formattedLink)
+    : "Untitled Bookmark";
 
   if (editingBookmark.value) {
     const payload = {
@@ -579,7 +703,9 @@ function handlePublishFromEditModal() {
   if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
     formattedLink = `https://${formattedLink}`;
   }
-  const fallbackTitle = formattedLink ? getDomain(formattedLink) : "Untitled Bookmark";
+  const fallbackTitle = formattedLink
+    ? getDomain(formattedLink)
+    : "Untitled Bookmark";
   quickPublishBookmark({
     ...editingBookmark.value,
     name: editTitle.value.trim() || fallbackTitle,
@@ -595,7 +721,11 @@ function handlePublishFromEditModal() {
 function searchGoogle(query) {
   if (!query || !query.trim()) return;
   const encoded = encodeURIComponent(query.trim());
-  window.open(`https://www.google.com/search?q=${encoded}`, "_blank", "noopener,noreferrer");
+  window.open(
+    `https://www.google.com/search?q=${encoded}`,
+    "_blank",
+    "noopener,noreferrer",
+  );
 }
 
 // Handle search on Enter or search trigger
@@ -636,7 +766,9 @@ const userAvatarUrl = computed(() => {
   if (authUser.value?.photoURL) {
     return authUser.value.photoURL;
   }
-  const providerPhoto = authUser.value?.providerData?.find((p) => p?.photoURL)?.photoURL;
+  const providerPhoto = authUser.value?.providerData?.find(
+    (p) => p?.photoURL,
+  )?.photoURL;
   if (providerPhoto) {
     return providerPhoto;
   }
@@ -650,7 +782,7 @@ watch(
   () => authUser.value?.email,
   () => {
     avatarLoadFailed.value = false;
-  }
+  },
 );
 
 // ========================
@@ -671,16 +803,21 @@ const composerBookmarkSearch = ref("");
 const filteredComposerBookmarks = computed(() => {
   const q = (composerBookmarkSearch.value || "").trim().toLowerCase();
   if (!q) return bookmarks.value;
-  return bookmarks.value.filter((b) =>
-    (b.name || "").toLowerCase().includes(q) ||
-    (b.folderName || "").toLowerCase().includes(q) ||
-    (b.link || "").toLowerCase().includes(q)
+  return bookmarks.value.filter(
+    (b) =>
+      (b.name || "").toLowerCase().includes(q) ||
+      (b.folderName || "").toLowerCase().includes(q) ||
+      (b.link || "").toLowerCase().includes(q),
   );
 });
 
 const selectedMyBookmarkObj = computed(() => {
   if (!selectedMyBookmarkToPublish.value) return null;
-  return bookmarks.value.find((b) => String(b.id) === String(selectedMyBookmarkToPublish.value)) || null;
+  return (
+    bookmarks.value.find(
+      (b) => String(b.id) === String(selectedMyBookmarkToPublish.value),
+    ) || null
+  );
 });
 
 function clearSelectedBookmarkToPublish() {
@@ -707,7 +844,9 @@ function closeCreatePostModal() {
 function onPublicUrlInput() {
   if (publicLink.value && !publicTitle.value) {
     try {
-      const raw = publicLink.value.startsWith("http") ? publicLink.value : `https://${publicLink.value}`;
+      const raw = publicLink.value.startsWith("http")
+        ? publicLink.value
+        : `https://${publicLink.value}`;
       const url = new URL(raw);
       const host = url.hostname.replace(/^www\./, "");
       publicTitle.value = host.charAt(0).toUpperCase() + host.slice(1);
@@ -736,7 +875,8 @@ async function handlePublishPublic() {
   if (!/^https?:\/\//i.test(linkVal)) {
     linkVal = `https://${linkVal}`;
   }
-  const titleVal = publicTitle.value.trim() || getDomain(linkVal) || "Shared Link";
+  const titleVal =
+    publicTitle.value.trim() || getDomain(linkVal) || "Shared Link";
 
   isPublishingPublic.value = true;
   try {
@@ -787,7 +927,11 @@ async function handleSavePublic(publicItem) {
 }
 
 async function handleDeletePublic(publicId) {
-  if (confirm("Are you sure you want to remove this bookmark from the public feed?")) {
+  if (
+    confirm(
+      "Are you sure you want to remove this bookmark from the public feed?",
+    )
+  ) {
     try {
       await deletePublicBookmark(publicId);
       showToast("Removed from public feed");
@@ -887,12 +1031,20 @@ function openExternalLink(url) {
 
 function hasUserLiked(item) {
   if (!item) return false;
-  const userIdentifier = normalizeEmail(authUser.value?.email) || userId.value || "guest";
-  return Boolean(item.likes && Array.isArray(item.likes) && item.likes.includes(userIdentifier));
+  const userIdentifier =
+    normalizeEmail(authUser.value?.email) || userId.value || "guest";
+  return Boolean(
+    item.likes &&
+    Array.isArray(item.likes) &&
+    item.likes.includes(userIdentifier),
+  );
 }
 
 async function handleToggleLike(item) {
-  await toggleLike(item, selectedFolderFilter.value === "FEED" && feedTab.value === "public");
+  await toggleLike(
+    item,
+    selectedFolderFilter.value === "FEED" && feedTab.value === "public",
+  );
 }
 
 const filteredPublicBookmarks = computed(() => {
@@ -905,7 +1057,7 @@ const filteredPublicBookmarks = computed(() => {
         (b.folderName || "").toLowerCase().includes(q) ||
         (b.link || "").toLowerCase().includes(q) ||
         (b.notes || "").toLowerCase().includes(q) ||
-        (b.authorEmail || "").toLowerCase().includes(q)
+        (b.authorEmail || "").toLowerCase().includes(q),
     );
   }
   return list;
@@ -913,7 +1065,11 @@ const filteredPublicBookmarks = computed(() => {
 
 const friendsSharedBookmarks = computed(() => {
   let list = bookmarks.value.filter(
-    (b) => b.shared || b.folderName === "Shared with Me" || b.sharedFrom || b.fromEmail
+    (b) =>
+      b.shared ||
+      b.folderName === "Shared with Me" ||
+      b.sharedFrom ||
+      b.fromEmail,
   );
   if (searchQuery.value.trim()) {
     const q = searchQuery.value.toLowerCase().trim();
@@ -924,7 +1080,7 @@ const friendsSharedBookmarks = computed(() => {
         (b.link || "").toLowerCase().includes(q) ||
         (b.notes || "").toLowerCase().includes(q) ||
         (b.sharedFrom || "").toLowerCase().includes(q) ||
-        (b.fromEmail || "").toLowerCase().includes(q)
+        (b.fromEmail || "").toLowerCase().includes(q),
     );
   }
   return list;
@@ -938,6 +1094,10 @@ function handleKeydown(e) {
     return;
   }
   if (e.key === "Escape") {
+    if (isQuickLinksModalOpen.value) {
+      isQuickLinksModalOpen.value = false;
+      return;
+    }
     if (isEditLabelsModalOpen.value) {
       closeEditLabelsModal();
       return;
@@ -1025,7 +1185,7 @@ function createNewLabel() {
   }
 
   const exists = availableFolders.value.some(
-    (f) => f.toLowerCase() === name.toLowerCase()
+    (f) => f.toLowerCase() === name.toLowerCase(),
   );
   if (exists) {
     newLabelError.value = `Label "${name}" already exists`;
@@ -1072,7 +1232,7 @@ async function saveRenameLabel(oldName) {
   }
 
   const exists = availableFolders.value.some(
-    (f) => f.toLowerCase() === newName.toLowerCase() && f !== oldName
+    (f) => f.toLowerCase() === newName.toLowerCase() && f !== oldName,
   );
   if (exists) {
     showToast(`Label "${newName}" already exists`);
@@ -1087,7 +1247,9 @@ async function saveRenameLabel(oldName) {
   }
   saveCustomLabels();
 
-  const affected = bookmarks.value.filter((b) => (b.folderName || "General") === oldName);
+  const affected = bookmarks.value.filter(
+    (b) => (b.folderName || "General") === oldName,
+  );
   for (const b of affected) {
     try {
       await updateBookmark(b.id, { ...b, folderName: newName });
@@ -1112,7 +1274,9 @@ async function deleteFolderLabel(folder) {
   customLabels.value = customLabels.value.filter((f) => f !== folder);
   saveCustomLabels();
 
-  const affected = bookmarks.value.filter((b) => (b.folderName || "General") === folder);
+  const affected = bookmarks.value.filter(
+    (b) => (b.folderName || "General") === folder,
+  );
   for (const b of affected) {
     try {
       await updateBookmark(b.id, { ...b, folderName: "General" });
@@ -1142,7 +1306,11 @@ watch(isDark, () => {
 
 watch(authUser, async (user) => {
   loadCustomLabels();
-  if (user && typeof window !== "undefined" && window.location.search.includes("ext_auth=1")) {
+  if (
+    user &&
+    typeof window !== "undefined" &&
+    window.location.search.includes("ext_auth=1")
+  ) {
     try {
       const idToken = await user.getIdToken();
       window.postMessage(
@@ -1156,7 +1324,7 @@ watch(authUser, async (user) => {
             expiresAt: Date.now() + 3600 * 1000,
           },
         },
-        "*"
+        "*",
       );
     } catch (e) {}
   }
@@ -1183,7 +1351,8 @@ onMounted(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const incomingUrl = urlParams.get("add_url") || urlParams.get("url");
     const incomingTitle = urlParams.get("add_title") || urlParams.get("title");
-    const incomingFolder = urlParams.get("add_folder") || urlParams.get("folder");
+    const incomingFolder =
+      urlParams.get("add_folder") || urlParams.get("folder");
     if (incomingUrl) {
       newLink.value = incomingUrl;
       if (incomingTitle) newTitle.value = incomingTitle;
@@ -1195,21 +1364,24 @@ onMounted(() => {
     }
 
     if (authUser.value && window.location.search.includes("ext_auth=1")) {
-      authUser.value.getIdToken().then((idToken) => {
-        window.postMessage(
-          {
-            type: "BKMARK_EXTENSION_AUTH_EVENT",
-            user: {
-              userId: authUser.value.uid,
-              email: authUser.value.email,
-              idToken,
-              refreshToken: authUser.value.refreshToken,
-              expiresAt: Date.now() + 3600 * 1000,
+      authUser.value
+        .getIdToken()
+        .then((idToken) => {
+          window.postMessage(
+            {
+              type: "BKMARK_EXTENSION_AUTH_EVENT",
+              user: {
+                userId: authUser.value.uid,
+                email: authUser.value.email,
+                idToken,
+                refreshToken: authUser.value.refreshToken,
+                expiresAt: Date.now() + 3600 * 1000,
+              },
             },
-          },
-          "*"
-        );
-      }).catch(() => {});
+            "*",
+          );
+        })
+        .catch(() => {});
     }
   } catch (e) {}
 });
@@ -1226,8 +1398,10 @@ onUnmounted(() => {
 <template>
   <div
     :class="[
-      isDark ? 'dark bg-[#202124] text-[#e8eaed]' : 'bg-[#fcfcfd] text-[#202124]',
-      'min-h-screen font-google flex flex-col transition-colors duration-150 selection:bg-[#feefc0] selection:text-[#202124]'
+      isDark
+        ? 'dark bg-[#202124] text-[#e8eaed]'
+        : 'bg-[#fcfcfd] text-[#202124]',
+      'min-h-screen font-google flex flex-col transition-colors duration-150 selection:bg-[#feefc0] selection:text-[#202124]',
     ]"
   >
     <!-- Toast Notification Float -->
@@ -1275,19 +1449,26 @@ onUnmounted(() => {
       @share-bookmark="shareBookmarkByEmail"
     />
 
+    <!-- Quick Links Customization Modal -->
+    <QuickLinksModal :is-dark="isDark" />
+
     <!-- Initial Loading State -->
     <div
       v-if="authLoading"
       class="fixed inset-0 flex flex-col items-center justify-center z-50 pointer-events-none"
     >
-      <div class="h-8 w-8 animate-spin rounded-full border-2 border-amber-400/30 border-t-amber-500"></div>
+      <div
+        class="h-8 w-8 animate-spin rounded-full border-2 border-amber-400/30 border-t-amber-500"
+      ></div>
     </div>
 
     <!-- Authenticated bk Keep Workspace -->
     <div v-else-if="authUser" class="flex-1 flex flex-col">
       <!-- Minimal Flat Header -->
       <header
-        :class="isDark ? 'border-[#3c4043] bg-[#202124]' : 'border-[#e0e0e0] bg-white'"
+        :class="
+          isDark ? 'border-[#3c4043] bg-[#202124]' : 'border-[#e0e0e0] bg-white'
+        "
         class="sticky top-0 z-40 border-b px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-4 transition-colors select-none"
       >
         <!-- Mobile Search Mode Active Bar -->
@@ -1295,12 +1476,18 @@ onUnmounted(() => {
           <button
             @click="closeMobileSearch"
             type="button"
-            :class="isDark ? 'text-gray-300 hover:bg-white/10' : 'text-gray-600 hover:bg-gray-100'"
+            :class="
+              isDark
+                ? 'text-gray-300 hover:bg-white/10'
+                : 'text-gray-600 hover:bg-gray-100'
+            "
             class="h-9 w-9 rounded-lg flex items-center justify-center transition flex-shrink-0 cursor-pointer"
             title="Back"
           >
             <svg class="h-5 w-5 fill-current" viewBox="0 0 24 24">
-              <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
+              <path
+                d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"
+              />
             </svg>
           </button>
 
@@ -1310,7 +1497,11 @@ onUnmounted(() => {
             @keydown.enter.prevent="handleSearchEnter"
             type="text"
             placeholder="Search bookmarks"
-            :class="isDark ? 'text-[#e8eaed] placeholder-[#9aa0a6]' : 'text-[#202124] placeholder-[#5f6368]'"
+            :class="
+              isDark
+                ? 'text-[#e8eaed] placeholder-[#9aa0a6]'
+                : 'text-[#202124] placeholder-[#5f6368]'
+            "
             class="flex-1 bg-transparent border-0 outline-none px-2 text-sm"
           />
 
@@ -1319,15 +1510,31 @@ onUnmounted(() => {
             v-if="searchQuery.trim() && filteredBookmarks.length === 0"
             @click="searchGoogle(searchQuery)"
             type="button"
-            :class="isDark ? 'text-amber-300 hover:bg-white/10' : 'text-amber-700 hover:bg-amber-100'"
+            :class="
+              isDark
+                ? 'text-amber-300 hover:bg-white/10'
+                : 'text-amber-700 hover:bg-amber-100'
+            "
             class="h-8 px-2 rounded-lg flex items-center gap-1 transition flex-shrink-0 cursor-pointer text-xs font-medium"
             title="Search Google"
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+              <path
+                fill="#4285F4"
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+              />
             </svg>
           </button>
 
@@ -1335,12 +1542,18 @@ onUnmounted(() => {
             v-if="searchQuery"
             @click="searchQuery = ''"
             type="button"
-            :class="isDark ? 'text-[#9aa0a6] hover:bg-[#3c4043]' : 'text-[#5f6368] hover:bg-gray-200'"
+            :class="
+              isDark
+                ? 'text-[#9aa0a6] hover:bg-[#3c4043]'
+                : 'text-[#5f6368] hover:bg-gray-200'
+            "
             class="h-8 w-8 rounded-lg flex items-center justify-center transition flex-shrink-0 cursor-pointer"
             title="Clear search"
           >
             <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-              <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+              <path
+                d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+              />
             </svg>
           </button>
         </div>
@@ -1352,12 +1565,16 @@ onUnmounted(() => {
             <button
               @click="isSidebarOpen = !isSidebarOpen"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="h-9 w-9 rounded-lg flex items-center justify-center transition cursor-pointer"
               title="Main menu"
             >
               <svg class="h-5 w-5 fill-current" viewBox="0 0 24 24">
-                <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+                <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
               </svg>
             </button>
 
@@ -1367,12 +1584,19 @@ onUnmounted(() => {
               class="flex items-center gap-2 cursor-pointer select-none"
               title="bkMark Keep"
             >
-              <div class="w-7 h-7 rounded-lg bg-amber-400/20 flex items-center justify-center text-amber-500">
+              <div
+                class="w-7 h-7 rounded-lg bg-amber-400/20 flex items-center justify-center text-amber-500"
+              >
                 <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A5.006 5.006 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"/>
+                  <path
+                    d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A5.006 5.006 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"
+                  />
                 </svg>
               </div>
-              <span class="text-base font-semibold tracking-tight" :class="isDark ? 'text-gray-100' : 'text-gray-800'">
+              <span
+                class="text-base font-semibold tracking-tight"
+                :class="isDark ? 'text-gray-100' : 'text-gray-800'"
+              >
                 bk<span class="text-amber-500 font-bold">Keep</span>
               </span>
             </div>
@@ -1387,12 +1611,18 @@ onUnmounted(() => {
             <button
               @click="openMobileSearch"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="sm:hidden h-8 w-8 rounded-lg flex items-center justify-center transition cursor-pointer"
               title="Search"
             >
               <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                <path
+                  d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+                />
               </svg>
             </button>
 
@@ -1400,28 +1630,45 @@ onUnmounted(() => {
             <button
               @click="expandNoteCreator()"
               type="button"
-              :class="isDark
-                ? 'bg-[#303134] hover:bg-[#3c4043] text-gray-100 border-[#44484d]'
-                : 'bg-[#f1f3f4] hover:bg-[#e8eaed] text-slate-800 border-slate-200'"
+              :class="
+                isDark
+                  ? 'bg-[#303134] hover:bg-[#3c4043] text-gray-100 border-[#44484d]'
+                  : 'bg-[#f1f3f4] hover:bg-[#e8eaed] text-slate-800 border-slate-200'
+              "
               class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border shadow-none"
               title="Add bookmark"
             >
-              <svg class="w-3.5 h-3.5 fill-current text-amber-500" viewBox="0 0 20 20">
-                <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
+              <svg
+                class="w-3.5 h-3.5 fill-current text-amber-500"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"
+                />
               </svg>
               <span>Add</span>
             </button>
 
             <!-- Refresh Button -->
             <button
-              @click="bookmarksLoading = true; initAuth(); showToast('Refreshed')"
+              @click="
+                bookmarksLoading = true;
+                initAuth();
+                showToast('Refreshed');
+              "
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="hidden md:flex h-9 w-9 rounded-lg items-center justify-center transition cursor-pointer"
               title="Refresh"
             >
               <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+                <path
+                  d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+                />
               </svg>
             </button>
 
@@ -1429,15 +1676,27 @@ onUnmounted(() => {
             <button
               @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition cursor-pointer"
               :title="viewMode === 'grid' ? 'List view' : 'Grid view'"
             >
-              <svg v-if="viewMode === 'grid'" class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M4 11h5V5H4v6zm0 7h5v-6H4v6zm6 0h5v-6h-5v6zm6 0h5v-6h-5v6zm-6-7h5V5h-5v6zm6-6v6h5V5h-5z"/>
+              <svg
+                v-if="viewMode === 'grid'"
+                class="h-4 w-4 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 11h5V5H4v6zm0 7h5v-6H4v6zm6 0h5v-6h-5v6zm6 0h5v-6h-5v6zm-6-7h5V5h-5v6zm6-6v6h5V5h-5z"
+                />
               </svg>
               <svg v-else class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/>
+                <path
+                  d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"
+                />
               </svg>
             </button>
 
@@ -1445,15 +1704,31 @@ onUnmounted(() => {
             <button
               @click="toggleDarkMode"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition cursor-pointer"
               :title="isDark ? 'Switch to Light theme' : 'Switch to Dark theme'"
             >
-              <svg v-if="!isDark" class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/>
+              <svg
+                v-if="!isDark"
+                class="h-4 w-4 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"
+                />
               </svg>
-              <svg v-else class="h-4 w-4 fill-current text-amber-300" viewBox="0 0 24 24">
-                <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>
+              <svg
+                v-else
+                class="h-4 w-4 fill-current text-amber-300"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"
+                />
               </svg>
             </button>
 
@@ -1472,7 +1747,9 @@ onUnmounted(() => {
                 referrerpolicy="no-referrer"
                 @error="avatarLoadFailed = true"
               />
-              <span v-else>{{ authUser?.email?.charAt(0).toUpperCase() || 'G' }}</span>
+              <span v-else>{{
+                authUser?.email?.charAt(0).toUpperCase() || "G"
+              }}</span>
 
               <span
                 v-if="friendRequests.length > 0"
@@ -1486,13 +1763,19 @@ onUnmounted(() => {
             <button
               @click="logout"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6] hover:text-red-400' : 'hover:bg-gray-100 text-[#5f6368] hover:text-red-600'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6] hover:text-red-400'
+                  : 'hover:bg-gray-100 text-[#5f6368] hover:text-red-600'
+              "
               class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition cursor-pointer"
               title="Sign out of bk Keep"
               aria-label="Sign out"
             >
               <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/>
+                <path
+                  d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
+                />
               </svg>
             </button>
           </div>
@@ -1514,14 +1797,18 @@ onUnmounted(() => {
             isMobile
               ? [
                   'fixed inset-y-0 left-0 z-50 w-64 border-r transition-transform duration-200 ease-in-out',
-                  isSidebarOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+                  isSidebarOpen
+                    ? 'translate-x-0'
+                    : '-translate-x-full pointer-events-none',
                 ]
               : [
                   isSidebarOpen ? 'w-60' : 'w-16 hidden sm:block',
-                  'flex-shrink-0 transition-all duration-200 z-30'
+                  'flex-shrink-0 transition-all duration-200 z-30',
                 ],
-            isDark ? 'bg-[#202124] border-[#3c4043]' : 'bg-white border-[#e0e0e0]',
-            'py-3 pr-2 select-none overflow-y-auto'
+            isDark
+              ? 'bg-[#202124] border-[#3c4043]'
+              : 'bg-white border-[#e0e0e0]',
+            'py-3 pr-2 select-none overflow-y-auto',
           ]"
         >
           <!-- Mobile Drawer Header -->
@@ -1531,17 +1818,27 @@ onUnmounted(() => {
             :class="isDark ? 'border-white/10' : 'border-slate-200'"
           >
             <div class="flex items-center gap-2">
-              <span class="text-sm font-bold" :class="isDark ? 'text-white' : 'text-slate-900'">bk<span class="text-amber-500">Keep</span></span>
+              <span
+                class="text-sm font-bold"
+                :class="isDark ? 'text-white' : 'text-slate-900'"
+                >bk<span class="text-amber-500">Keep</span></span
+              >
             </div>
             <button
               @click="isSidebarOpen = false"
               type="button"
-              :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+              :class="
+                isDark
+                  ? 'hover:bg-[#303134] text-[#9aa0a6]'
+                  : 'hover:bg-gray-100 text-[#5f6368]'
+              "
               class="h-7 w-7 rounded-lg flex items-center justify-center transition cursor-pointer"
               title="Close menu"
             >
               <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                <path
+                  d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                />
               </svg>
             </button>
           </div>
@@ -1559,14 +1856,24 @@ onUnmounted(() => {
                   : isDark
                     ? 'text-[#e8eaed] hover:bg-[#303134]'
                     : 'text-[#202124] hover:bg-[#f1f3f4]',
-                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer'
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
               ]"
             >
-              <svg class="h-5 w-5 flex-shrink-0 fill-current" viewBox="0 0 24 24">
-                <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A5.006 5.006 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"/>
+              <svg
+                class="h-5 w-5 flex-shrink-0 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A5.006 5.006 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1">Bookmarks</span>
-              <span v-if="(isSidebarOpen || isMobile) && totalCount > 0" class="text-xs opacity-75 font-normal">
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1"
+                >Bookmarks</span
+              >
+              <span
+                v-if="(isSidebarOpen || isMobile) && totalCount > 0"
+                class="text-xs opacity-75 font-normal"
+              >
                 {{ totalCount }}
               </span>
             </button>
@@ -1583,13 +1890,20 @@ onUnmounted(() => {
                   : isDark
                     ? 'text-[#e8eaed] hover:bg-[#303134]'
                     : 'text-[#202124] hover:bg-[#f1f3f4]',
-                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer'
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
               ]"
             >
-              <svg class="h-5 w-5 flex-shrink-0 fill-current" viewBox="0 0 24 24">
-                <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"/>
+              <svg
+                class="h-5 w-5 flex-shrink-0 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate">Recent</span>
+              <span v-if="isSidebarOpen || isMobile" class="truncate"
+                >Recent</span
+              >
             </button>
 
             <!-- Shared with Me -->
@@ -1604,14 +1918,24 @@ onUnmounted(() => {
                   : isDark
                     ? 'text-[#e8eaed] hover:bg-[#303134]'
                     : 'text-[#202124] hover:bg-[#f1f3f4]',
-                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer'
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
               ]"
             >
-              <svg class="h-5 w-5 flex-shrink-0 fill-current" viewBox="0 0 24 24">
-                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+              <svg
+                class="h-5 w-5 flex-shrink-0 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1">Shared</span>
-              <span v-if="(isSidebarOpen || isMobile) && sharedCount > 0" class="text-xs opacity-75 font-normal">
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1"
+                >Shared</span
+              >
+              <span
+                v-if="(isSidebarOpen || isMobile) && sharedCount > 0"
+                class="text-xs opacity-75 font-normal"
+              >
                 {{ sharedCount }}
               </span>
             </button>
@@ -1628,25 +1952,75 @@ onUnmounted(() => {
                   : isDark
                     ? 'text-[#e8eaed] hover:bg-[#303134]'
                     : 'text-[#202124] hover:bg-[#f1f3f4]',
-                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer'
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
               ]"
             >
-              <svg class="h-5 w-5 flex-shrink-0 fill-current" viewBox="0 0 24 24">
-                <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zm-8-3h8v-2h-8v2zm0-4h8V7h-8v2zm-6-2h4v6H6z"/>
+              <svg
+                class="h-5 w-5 flex-shrink-0 fill-current"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zm-8-3h8v-2h-8v2zm0-4h8V7h-8v2zm-6-2h4v6H6z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1">Feed</span>
-              <span v-if="(isSidebarOpen || isMobile) && publicBookmarks.length > 0" class="text-xs opacity-75 font-normal">
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1"
+                >Feed</span
+              >
+              <span
+                v-if="(isSidebarOpen || isMobile) && publicBookmarks.length > 0"
+                class="text-xs opacity-75 font-normal"
+              >
                 {{ publicBookmarks.length }}
+              </span>
+            </button>
+
+            <!-- Quick Links Menu Item -->
+            <button
+              @click="
+                openQuickLinksModal();
+                if (isMobile) isSidebarOpen = false;
+              "
+              type="button"
+              :class="[
+                isDark
+                  ? 'text-[#e8eaed] hover:bg-[#303134]'
+                  : 'text-[#202124] hover:bg-[#f1f3f4]',
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
+              ]"
+              title="Quick links"
+            >
+              <svg
+                class="h-5 w-5 flex-shrink-0 fill-current opacity-70"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"
+                />
+              </svg>
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1"
+                >Quick links</span
+              >
+              <span v-if="isSidebarOpen || isMobile" class="text-xs opacity-60">
+                {{ quickLinks.length }}
               </span>
             </button>
           </div>
 
           <!-- Separator -->
-          <hr :class="isDark ? 'border-[#3c4043]' : 'border-[#e0e0e0]'" class="my-3" />
+          <hr
+            :class="isDark ? 'border-[#3c4043]' : 'border-[#e0e0e0]'"
+            class="my-3"
+          />
 
           <!-- LABELS SECTION -->
-          <div v-if="isSidebarOpen || isMobile" class="px-4 py-1 flex items-center justify-between">
-            <span :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'" class="text-[10px] font-semibold uppercase tracking-wider">
+          <div
+            v-if="isSidebarOpen || isMobile"
+            class="px-4 py-1 flex items-center justify-between"
+          >
+            <span
+              :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
+              class="text-[10px] font-semibold uppercase tracking-wider"
+            >
               Labels
             </span>
             <button
@@ -1674,14 +2048,21 @@ onUnmounted(() => {
                   : isDark
                     ? 'text-[#e8eaed] hover:bg-[#303134]'
                     : 'text-[#202124] hover:bg-[#f1f3f4]',
-                'w-full flex items-center gap-5 rounded-r-full py-2 px-4 text-xs sm:text-sm transition text-left cursor-pointer'
+                'w-full flex items-center gap-5 rounded-r-full py-2 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
               ]"
               :title="folder"
             >
-              <svg class="h-4 w-4 flex-shrink-0 fill-current opacity-70" viewBox="0 0 24 24">
-                <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16zM16 17H5V7h11l3.55 5L16 17z"/>
+              <svg
+                class="h-4 w-4 flex-shrink-0 fill-current opacity-70"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16zM16 17H5V7h11l3.55 5L16 17z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1">{{ folder }}</span>
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1">{{
+                folder
+              }}</span>
               <span v-if="isSidebarOpen || isMobile" class="text-xs opacity-60">
                 {{ getFolderCount(folder) }}
               </span>
@@ -1689,21 +2070,37 @@ onUnmounted(() => {
 
             <!-- Edit Labels Button -->
             <button
-              @click="promptCreateFolder(); if (isMobile) isSidebarOpen = false;"
+              @click="
+                promptCreateFolder();
+                if (isMobile) isSidebarOpen = false;
+              "
               type="button"
-              :class="isDark ? 'text-[#e8eaed] hover:bg-[#303134]' : 'text-[#202124] hover:bg-[#f1f3f4]'"
+              :class="
+                isDark
+                  ? 'text-[#e8eaed] hover:bg-[#303134]'
+                  : 'text-[#202124] hover:bg-[#f1f3f4]'
+              "
               class="w-full flex items-center gap-5 rounded-r-full py-2 px-4 text-xs sm:text-sm transition text-left cursor-pointer"
             >
-              <svg class="h-4 w-4 flex-shrink-0 fill-current opacity-70" viewBox="0 0 24 24">
-                <path d="M20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84zM3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25z"/>
+              <svg
+                class="h-4 w-4 flex-shrink-0 fill-current opacity-70"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84zM3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25z"
+                />
               </svg>
-              <span v-if="isSidebarOpen || isMobile" class="truncate">Edit labels</span>
+              <span v-if="isSidebarOpen || isMobile" class="truncate"
+                >Edit labels</span
+              >
             </button>
           </div>
         </aside>
 
         <!-- Main Notes Stream Canvas -->
-        <main class="flex-1 overflow-y-auto px-3 sm:px-6 md:px-8 py-5 sm:py-6 pb-28 space-y-6">
+        <main
+          class="flex-1 overflow-y-auto px-3 sm:px-6 md:px-8 py-5 sm:py-6 pb-28 space-y-6"
+        >
           <!-- ============================================== -->
           <!-- FEED VIEW (Google Keep Style Public & Private) -->
           <!-- ============================================== -->
@@ -1712,7 +2109,11 @@ onUnmounted(() => {
             <div class="max-w-3xl mx-auto flex items-center justify-center">
               <!-- Keep Style Segmented Switch -->
               <div
-                :class="isDark ? 'bg-[#202124] border-[#3c4043]' : 'bg-white border-[#dadce0]'"
+                :class="
+                  isDark
+                    ? 'bg-[#202124] border-[#3c4043]'
+                    : 'bg-white border-[#dadce0]'
+                "
                 class="inline-flex p-1 rounded-xl border shadow-none"
               >
                 <!-- Public Tab -->
@@ -1727,17 +2128,25 @@ onUnmounted(() => {
                       : isDark
                         ? 'text-[#9aa0a6] hover:text-[#e8eaed] hover:bg-[#303134]'
                         : 'text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4]',
-                    'flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer'
+                    'flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer',
                   ]"
                 >
                   <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                    <path
+                      d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                    />
                   </svg>
                   <span>Public</span>
                   <span
-                    :class="feedTab === 'public'
-                      ? (isDark ? 'bg-amber-400/20 text-[#feefc0]' : 'bg-black/10 text-[#202124]')
-                      : (isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-700')"
+                    :class="
+                      feedTab === 'public'
+                        ? isDark
+                          ? 'bg-amber-400/20 text-[#feefc0]'
+                          : 'bg-black/10 text-[#202124]'
+                        : isDark
+                          ? 'bg-white/10 text-gray-300'
+                          : 'bg-black/5 text-gray-700'
+                    "
                     class="px-2 py-0.5 rounded-full text-[10px] font-medium"
                   >
                     {{ filteredPublicBookmarks.length }}
@@ -1756,17 +2165,25 @@ onUnmounted(() => {
                       : isDark
                         ? 'text-[#9aa0a6] hover:text-[#e8eaed] hover:bg-[#303134]'
                         : 'text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4]',
-                    'flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer'
+                    'flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer',
                   ]"
                 >
                   <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                    <path
+                      d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
+                    />
                   </svg>
                   <span>Private</span>
                   <span
-                    :class="feedTab === 'private'
-                      ? (isDark ? 'bg-amber-400/20 text-[#feefc0]' : 'bg-black/10 text-[#202124]')
-                      : (isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-700')"
+                    :class="
+                      feedTab === 'private'
+                        ? isDark
+                          ? 'bg-amber-400/20 text-[#feefc0]'
+                          : 'bg-black/10 text-[#202124]'
+                        : isDark
+                          ? 'bg-white/10 text-gray-300'
+                          : 'bg-black/5 text-gray-700'
+                    "
                     class="px-2 py-0.5 rounded-full text-[10px] font-medium"
                   >
                     {{ friendsSharedBookmarks.length }}
@@ -1781,12 +2198,18 @@ onUnmounted(() => {
             <div class="max-w-[620px] mx-auto space-y-4">
               <!-- Facebook Style "Create Post" Composer Card -->
               <div
-                :class="isDark ? 'bg-[#242526] border-[#3a3b3c]' : 'bg-white border-[#dadce0]'"
+                :class="
+                  isDark
+                    ? 'bg-[#242526] border-[#3a3b3c]'
+                    : 'bg-white border-[#dadce0]'
+                "
                 class="rounded-xl border p-3.5 shadow-xs space-y-3"
               >
                 <!-- Top row: Avatar + Input button -->
                 <div class="flex items-center gap-2.5">
-                  <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs overflow-hidden">
+                  <div
+                    class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs overflow-hidden"
+                  >
                     <img
                       v-if="userAvatarUrl && !avatarLoadFailed"
                       :src="userAvatarUrl"
@@ -1801,7 +2224,11 @@ onUnmounted(() => {
                   <button
                     @click="openCreatePostModal(false)"
                     type="button"
-                    :class="isDark ? 'bg-[#3a3b3c] hover:bg-[#4e4f50] text-gray-300' : 'bg-[#f0f2f5] hover:bg-[#e4e6e9] text-gray-500'"
+                    :class="
+                      isDark
+                        ? 'bg-[#3a3b3c] hover:bg-[#4e4f50] text-gray-300'
+                        : 'bg-[#f0f2f5] hover:bg-[#e4e6e9] text-gray-500'
+                    "
                     class="flex-1 text-left px-4 py-2.5 rounded-full text-xs sm:text-sm font-normal transition cursor-pointer"
                   >
                     Share a bookmark or link to the {{ feedTab }} feed...
@@ -1809,15 +2236,28 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Quick actions row -->
-                <div :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'" class="flex items-center justify-around pt-2 border-t">
+                <div
+                  :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'"
+                  class="flex items-center justify-around pt-2 border-t"
+                >
                   <button
                     @click="openCreatePostModal(false)"
                     type="button"
-                    :class="isDark ? 'hover:bg-[#3a3b3c] text-gray-300' : 'hover:bg-gray-100 text-gray-600'"
+                    :class="
+                      isDark
+                        ? 'hover:bg-[#3a3b3c] text-gray-300'
+                        : 'hover:bg-gray-100 text-gray-600'
+                    "
                     class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                   >
-                    <svg class="w-4 h-4 text-blue-500" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+                    <svg
+                      class="w-4 h-4 text-blue-500"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path
+                        d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"
+                      />
                     </svg>
                     <span>Paste Link</span>
                   </button>
@@ -1826,11 +2266,21 @@ onUnmounted(() => {
                     v-if="bookmarks.length > 0"
                     @click="openCreatePostModal(true)"
                     type="button"
-                    :class="isDark ? 'hover:bg-[#3a3b3c] text-gray-300' : 'hover:bg-gray-100 text-gray-600'"
+                    :class="
+                      isDark
+                        ? 'hover:bg-[#3a3b3c] text-gray-300'
+                        : 'hover:bg-gray-100 text-gray-600'
+                    "
                     class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                   >
-                    <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
+                    <svg
+                      class="w-4 h-4 text-amber-500"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path
+                        d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"
+                      />
                     </svg>
                     <span>From My Saved</span>
                   </button>
@@ -1838,11 +2288,21 @@ onUnmounted(() => {
                   <button
                     @click="openCreatePostModal(false)"
                     type="button"
-                    :class="isDark ? 'hover:bg-[#3a3b3c] text-gray-300' : 'hover:bg-gray-100 text-gray-600'"
+                    :class="
+                      isDark
+                        ? 'hover:bg-[#3a3b3c] text-gray-300'
+                        : 'hover:bg-gray-100 text-gray-600'
+                    "
                     class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                   >
-                    <svg class="w-4 h-4 text-green-500" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/>
+                    <svg
+                      class="w-4 h-4 text-green-500"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path
+                        d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"
+                      />
                     </svg>
                     <span>Topic</span>
                   </button>
@@ -1851,336 +2311,538 @@ onUnmounted(() => {
 
               <!-- Expandable Post Composer Modal / Box -->
               <Teleport to="body">
-                <transition name="modal-bounce" :duration="{ enter: 380, leave: 200 }">
+                <transition
+                  name="modal-bounce"
+                  :duration="{ enter: 380, leave: 200 }"
+                >
                   <div
                     v-if="isCreatingPublicNote"
                     class="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen min-h-screen z-[999] flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-sm m-0 overflow-y-auto"
                     @click.self="closeCreatePostModal"
                   >
                     <div
-                      :class="isDark ? 'bg-[#242526] border-[#3a3b3c] text-gray-100' : 'bg-white border-[#dadce0] text-gray-900'"
+                      :class="
+                        isDark
+                          ? 'bg-[#242526] border-[#3a3b3c] text-gray-100'
+                          : 'bg-white border-[#dadce0] text-gray-900'
+                      "
                       class="modal-card-animate w-full max-w-lg rounded-2xl border shadow-xl overflow-hidden space-y-4 my-auto"
                     >
-                    <!-- Modal Header -->
-                    <div :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'" class="p-4 border-b flex items-center justify-between">
-                      <div class="flex items-center gap-2">
-                        <span class="text-base font-bold">Create Post</span>
-                      </div>
-                      <button
-                        @click="closeCreatePostModal"
-                        type="button"
-                        :class="isDark ? 'bg-[#3a3b3c] hover:bg-[#4e4f50] text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'"
-                        class="w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer"
+                      <!-- Modal Header -->
+                      <div
+                        :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'"
+                        class="p-4 border-b flex items-center justify-between"
                       >
-                        ✕
-                      </button>
-                    </div>
-
-                    <div class="p-4 pt-0 space-y-3 max-h-[75vh] overflow-y-auto">
-                      <!-- User Header -->
-                      <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm overflow-hidden">
-                          <img
-                            v-if="userAvatarUrl && !avatarLoadFailed"
-                            :src="userAvatarUrl"
-                            alt="Profile photo"
-                            class="w-full h-full object-cover rounded-full"
-                            referrerpolicy="no-referrer"
-                            @error="avatarLoadFailed = true"
-                          />
-                          <span v-else>{{ getAuthorInitial(authUser?.email) }}</span>
+                        <div class="flex items-center gap-2">
+                          <span class="text-base font-bold">Create Post</span>
                         </div>
-                        <div>
-                          <div class="text-sm font-semibold">
-                            {{ authUser?.email || "Anonymous" }}
-                          </div>
-                          <div
-                            :class="isDark ? 'bg-[#3a3b3c] text-gray-300' : 'bg-gray-100 text-gray-700'"
-                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-                          >
-                            <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24">
-                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                            </svg>
-                            <span>{{ feedTab === 'public' ? 'Public Feed' : 'Friends Feed' }}</span>
-                          </div>
-                        </div>
+                        <button
+                          @click="closeCreatePostModal"
+                          type="button"
+                          :class="
+                            isDark
+                              ? 'bg-[#3a3b3c] hover:bg-[#4e4f50] text-gray-300'
+                              : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                          "
+                          class="w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer"
+                        >
+                          ✕
+                        </button>
                       </div>
 
-                      <!-- Searchable Quick Pick Dropdown -->
-                      <div v-if="bookmarks.length > 0" class="pt-1 relative">
-                        <div
-                          @click="isComposerBookmarkDropdownOpen = !isComposerBookmarkDropdownOpen"
-                          :class="isDark ? 'bg-[#2a2b2e] border-[#3c4043] text-gray-200 hover:border-[#4e4f50]' : 'bg-[#f8f9fa] border-gray-200 text-gray-700 hover:border-gray-300'"
-                          class="w-full text-xs px-3 py-2.5 rounded-xl border flex items-center justify-between transition cursor-pointer select-none"
-                        >
-                          <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div
-                              v-if="selectedMyBookmarkObj"
-                              class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 bg-white shadow-2xs border border-gray-200/50 overflow-hidden"
-                            >
-                              <img
-                                :src="getSiteIconUrl(selectedMyBookmarkObj.link)"
-                                alt="icon"
-                                class="w-3.5 h-3.5 object-contain"
-                                @error="onFaviconError($event, selectedMyBookmarkObj.link)"
-                              />
-                            </div>
-                            <svg v-else class="w-4 h-4 text-amber-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
-                            </svg>
-                            <span class="truncate font-medium text-xs sm:text-sm">
-                              {{ selectedMyBookmarkObj ? selectedMyBookmarkObj.name : '-- Or choose from your saved bookmarks --' }}
-                            </span>
-                            <span
-                              v-if="selectedMyBookmarkObj && selectedMyBookmarkObj.folderName"
-                              class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] bg-black/5 dark:bg-white/10 font-mono text-gray-600 dark:text-gray-300"
-                            >
-                              #{{ selectedMyBookmarkObj.folderName }}
-                            </span>
-                          </div>
-
-                          <div class="flex items-center gap-1.5 flex-shrink-0 pl-2">
-                            <button
-                              v-if="selectedMyBookmarkObj"
-                              @click.stop="clearSelectedBookmarkToPublish"
-                              type="button"
-                              class="w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition text-xs"
-                              title="Clear selection"
-                            >
-                              ✕
-                            </button>
-                            <svg
-                              :class="isComposerBookmarkDropdownOpen ? 'rotate-180 text-blue-500' : 'text-gray-400'"
-                              class="w-4 h-4 transition-transform duration-150"
-                              viewBox="0 0 24 24"
-                              fill="currentColor"
-                            >
-                              <path d="M7 10l5 5 5-5z"/>
-                            </svg>
-                          </div>
-                        </div>
-
-                        <!-- Searchable Dropdown Floating Panel -->
-                        <div
-                          v-if="isComposerBookmarkDropdownOpen"
-                          :class="isDark ? 'bg-[#242526] border-[#3c4043] text-gray-200 shadow-2xl' : 'bg-white border-gray-200 text-gray-800 shadow-xl'"
-                          class="absolute top-full left-0 right-0 mt-1.5 z-40 rounded-xl border p-2 space-y-2 max-h-64 flex flex-col overflow-hidden"
-                        >
-                          <!-- Search Bar of my own bookmarks -->
+                      <div
+                        class="p-4 pt-0 space-y-3 max-h-[75vh] overflow-y-auto"
+                      >
+                        <!-- User Header -->
+                        <div class="flex items-center gap-3">
                           <div
-                            :class="isDark ? 'bg-[#3a3b3c] border-[#4e4f50]' : 'bg-gray-100 border-gray-200'"
-                            class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border flex-shrink-0"
+                            class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm overflow-hidden"
                           >
-                            <svg class="w-3.5 h-3.5 text-gray-400 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-                            </svg>
-                            <input
-                              v-model="composerBookmarkSearch"
-                              type="text"
-                              placeholder="Search my bookmarks..."
-                              :class="isDark ? 'text-gray-100 placeholder-gray-400' : 'text-gray-900 placeholder-gray-500'"
-                              class="w-full bg-transparent text-xs focus:outline-none"
-                              autofocus
+                            <img
+                              v-if="userAvatarUrl && !avatarLoadFailed"
+                              :src="userAvatarUrl"
+                              alt="Profile photo"
+                              class="w-full h-full object-cover rounded-full"
+                              referrerpolicy="no-referrer"
+                              @error="avatarLoadFailed = true"
                             />
-                            <button
-                              v-if="composerBookmarkSearch"
-                              @click="composerBookmarkSearch = ''"
-                              type="button"
-                              class="text-[11px] text-gray-400 hover:text-gray-200 cursor-pointer"
-                            >
-                              ✕
-                            </button>
+                            <span v-else>{{
+                              getAuthorInitial(authUser?.email)
+                            }}</span>
                           </div>
-
-                          <!-- Scrollable Bookmarks List -->
-                          <div class="overflow-y-auto space-y-0.5 flex-1 pr-0.5 max-h-48">
-                            <button
-                              v-if="selectedMyBookmarkObj"
-                              @click="clearSelectedBookmarkToPublish(); isComposerBookmarkDropdownOpen = false;"
-                              type="button"
-                              :class="isDark ? 'hover:bg-[#3a3b3c] text-gray-400' : 'hover:bg-gray-100 text-gray-500'"
-                              class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-2"
-                            >
-                              <span>✕</span>
-                              <span>Clear selection (enter custom link below)</span>
-                            </button>
-
+                          <div>
+                            <div class="text-sm font-semibold">
+                              {{ authUser?.email || "Anonymous" }}
+                            </div>
                             <div
-                              v-if="filteredComposerBookmarks.length === 0"
-                              class="py-4 text-center text-xs text-gray-400"
+                              :class="
+                                isDark
+                                  ? 'bg-[#3a3b3c] text-gray-300'
+                                  : 'bg-gray-100 text-gray-700'
+                              "
+                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
                             >
-                              No saved bookmarks match "{{ composerBookmarkSearch }}"
+                              <svg
+                                class="w-3 h-3 fill-current"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                                />
+                              </svg>
+                              <span>{{
+                                feedTab === "public"
+                                  ? "Public Feed"
+                                  : "Friends Feed"
+                              }}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Searchable Quick Pick Dropdown -->
+                        <div v-if="bookmarks.length > 0" class="pt-1 relative">
+                          <div
+                            @click="
+                              isComposerBookmarkDropdownOpen =
+                                !isComposerBookmarkDropdownOpen
+                            "
+                            :class="
+                              isDark
+                                ? 'bg-[#2a2b2e] border-[#3c4043] text-gray-200 hover:border-[#4e4f50]'
+                                : 'bg-[#f8f9fa] border-gray-200 text-gray-700 hover:border-gray-300'
+                            "
+                            class="w-full text-xs px-3 py-2.5 rounded-xl border flex items-center justify-between transition cursor-pointer select-none"
+                          >
+                            <div
+                              class="flex items-center gap-2.5 min-w-0 flex-1"
+                            >
+                              <div
+                                v-if="selectedMyBookmarkObj"
+                                class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 bg-white shadow-2xs border border-gray-200/50 overflow-hidden"
+                              >
+                                <img
+                                  :src="
+                                    getSiteIconUrl(selectedMyBookmarkObj.link)
+                                  "
+                                  alt="icon"
+                                  class="w-3.5 h-3.5 object-contain"
+                                  @error="
+                                    onFaviconError(
+                                      $event,
+                                      selectedMyBookmarkObj.link,
+                                    )
+                                  "
+                                />
+                              </div>
+                              <svg
+                                v-else
+                                class="w-4 h-4 text-amber-500 flex-shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                              >
+                                <path
+                                  d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"
+                                />
+                              </svg>
+                              <span
+                                class="truncate font-medium text-xs sm:text-sm"
+                              >
+                                {{
+                                  selectedMyBookmarkObj
+                                    ? selectedMyBookmarkObj.name
+                                    : "-- Or choose from your saved bookmarks --"
+                                }}
+                              </span>
+                              <span
+                                v-if="
+                                  selectedMyBookmarkObj &&
+                                  selectedMyBookmarkObj.folderName
+                                "
+                                class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] bg-black/5 dark:bg-white/10 font-mono text-gray-600 dark:text-gray-300"
+                              >
+                                #{{ selectedMyBookmarkObj.folderName }}
+                              </span>
                             </div>
 
-                            <button
-                              v-for="b in filteredComposerBookmarks"
-                              :key="b.id"
-                              @click="selectExistingToPublish(b.id); isComposerBookmarkDropdownOpen = false;"
-                              :class="[
-                                String(selectedMyBookmarkToPublish) === String(b.id)
-                                  ? (isDark ? 'bg-amber-400/20 text-amber-300 font-semibold' : 'bg-amber-50 text-amber-900 font-semibold')
-                                  : (isDark ? 'hover:bg-[#3a3b3c] text-gray-200' : 'hover:bg-gray-100 text-gray-800'),
-                                'w-full text-left px-2.5 py-2 rounded-lg text-xs transition cursor-pointer flex items-center justify-between gap-2.5'
-                              ]"
+                            <div
+                              class="flex items-center gap-1.5 flex-shrink-0 pl-2"
                             >
-                              <div class="flex items-center gap-2 min-w-0 flex-1">
-                                <div class="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 bg-white overflow-hidden shadow-2xs">
-                                  <img
-                                    :src="getSiteIconUrl(b.link)"
-                                    alt="icon"
-                                    class="w-3.5 h-3.5 object-contain"
-                                    @error="onFaviconError($event, b.link)"
-                                  />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                  <p class="truncate font-medium">{{ b.name }}</p>
-                                  <p class="truncate text-[10px] text-gray-400 font-mono">{{ getDomain(b.link) }}</p>
-                                </div>
-                              </div>
-                              <span
-                                :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-gray-200/70 text-gray-600'"
-                                class="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 font-medium"
+                              <button
+                                v-if="selectedMyBookmarkObj"
+                                @click.stop="clearSelectedBookmarkToPublish"
+                                type="button"
+                                class="w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition text-xs"
+                                title="Clear selection"
                               >
-                                {{ b.folderName || 'General' }}
-                              </span>
-                            </button>
+                                ✕
+                              </button>
+                              <svg
+                                :class="
+                                  isComposerBookmarkDropdownOpen
+                                    ? 'rotate-180 text-blue-500'
+                                    : 'text-gray-400'
+                                "
+                                class="w-4 h-4 transition-transform duration-150"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                              >
+                                <path d="M7 10l5 5 5-5z" />
+                              </svg>
+                            </div>
+                          </div>
+
+                          <!-- Searchable Dropdown Floating Panel -->
+                          <div
+                            v-if="isComposerBookmarkDropdownOpen"
+                            :class="
+                              isDark
+                                ? 'bg-[#242526] border-[#3c4043] text-gray-200 shadow-2xl'
+                                : 'bg-white border-gray-200 text-gray-800 shadow-xl'
+                            "
+                            class="absolute top-full left-0 right-0 mt-1.5 z-40 rounded-xl border p-2 space-y-2 max-h-64 flex flex-col overflow-hidden"
+                          >
+                            <!-- Search Bar of my own bookmarks -->
+                            <div
+                              :class="
+                                isDark
+                                  ? 'bg-[#3a3b3c] border-[#4e4f50]'
+                                  : 'bg-gray-100 border-gray-200'
+                              "
+                              class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border flex-shrink-0"
+                            >
+                              <svg
+                                class="w-3.5 h-3.5 text-gray-400 flex-shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                              >
+                                <path
+                                  d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+                                />
+                              </svg>
+                              <input
+                                v-model="composerBookmarkSearch"
+                                type="text"
+                                placeholder="Search my bookmarks..."
+                                :class="
+                                  isDark
+                                    ? 'text-gray-100 placeholder-gray-400'
+                                    : 'text-gray-900 placeholder-gray-500'
+                                "
+                                class="w-full bg-transparent text-xs focus:outline-none"
+                                autofocus
+                              />
+                              <button
+                                v-if="composerBookmarkSearch"
+                                @click="composerBookmarkSearch = ''"
+                                type="button"
+                                class="text-[11px] text-gray-400 hover:text-gray-200 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+
+                            <!-- Scrollable Bookmarks List -->
+                            <div
+                              class="overflow-y-auto space-y-0.5 flex-1 pr-0.5 max-h-48"
+                            >
+                              <button
+                                v-if="selectedMyBookmarkObj"
+                                @click="
+                                  clearSelectedBookmarkToPublish();
+                                  isComposerBookmarkDropdownOpen = false;
+                                "
+                                type="button"
+                                :class="
+                                  isDark
+                                    ? 'hover:bg-[#3a3b3c] text-gray-400'
+                                    : 'hover:bg-gray-100 text-gray-500'
+                                "
+                                class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-2"
+                              >
+                                <span>✕</span>
+                                <span
+                                  >Clear selection (enter custom link
+                                  below)</span
+                                >
+                              </button>
+
+                              <div
+                                v-if="filteredComposerBookmarks.length === 0"
+                                class="py-4 text-center text-xs text-gray-400"
+                              >
+                                No saved bookmarks match "{{
+                                  composerBookmarkSearch
+                                }}"
+                              </div>
+
+                              <button
+                                v-for="b in filteredComposerBookmarks"
+                                :key="b.id"
+                                @click="
+                                  selectExistingToPublish(b.id);
+                                  isComposerBookmarkDropdownOpen = false;
+                                "
+                                :class="[
+                                  String(selectedMyBookmarkToPublish) ===
+                                  String(b.id)
+                                    ? isDark
+                                      ? 'bg-amber-400/20 text-amber-300 font-semibold'
+                                      : 'bg-amber-50 text-amber-900 font-semibold'
+                                    : isDark
+                                      ? 'hover:bg-[#3a3b3c] text-gray-200'
+                                      : 'hover:bg-gray-100 text-gray-800',
+                                  'w-full text-left px-2.5 py-2 rounded-lg text-xs transition cursor-pointer flex items-center justify-between gap-2.5',
+                                ]"
+                              >
+                                <div
+                                  class="flex items-center gap-2 min-w-0 flex-1"
+                                >
+                                  <div
+                                    class="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 bg-white overflow-hidden shadow-2xs"
+                                  >
+                                    <img
+                                      :src="getSiteIconUrl(b.link)"
+                                      alt="icon"
+                                      class="w-3.5 h-3.5 object-contain"
+                                      @error="onFaviconError($event, b.link)"
+                                    />
+                                  </div>
+                                  <div class="min-w-0 flex-1">
+                                    <p class="truncate font-medium">
+                                      {{ b.name }}
+                                    </p>
+                                    <p
+                                      class="truncate text-[10px] text-gray-400 font-mono"
+                                    >
+                                      {{ getDomain(b.link) }}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span
+                                  :class="
+                                    isDark
+                                      ? 'bg-white/10 text-gray-300'
+                                      : 'bg-gray-200/70 text-gray-600'
+                                  "
+                                  class="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 font-medium"
+                                >
+                                  {{ b.folderName || "General" }}
+                                </span>
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <!-- Textarea (Post caption / thoughts about the link - with dedicated background color) -->
-                      <textarea
-                        v-model="publicNotes"
-                        rows="3"
-                        placeholder="Say something about this link..."
-                        :class="isDark
-                          ? 'bg-[#2a2b2e] border-[#3c4043] text-gray-100 placeholder-gray-500 focus:border-amber-400/60 focus:bg-[#323336]'
-                          : 'bg-[#f8f9fa] border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:bg-white'"
-                        class="w-full p-3 rounded-xl border text-sm resize-none outline-none leading-relaxed transition-colors shadow-2xs"
-                      ></textarea>
+                        <!-- Textarea (Post caption / thoughts about the link - with dedicated background color) -->
+                        <textarea
+                          v-model="publicNotes"
+                          rows="3"
+                          placeholder="Say something about this link..."
+                          :class="
+                            isDark
+                              ? 'bg-[#2a2b2e] border-[#3c4043] text-gray-100 placeholder-gray-500 focus:border-amber-400/60 focus:bg-[#323336]'
+                              : 'bg-[#f8f9fa] border-gray-200 text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:bg-white'
+                          "
+                          class="w-full p-3 rounded-xl border text-sm resize-none outline-none leading-relaxed transition-colors shadow-2xs"
+                        ></textarea>
 
-                      <!-- URL Input -->
-                      <div
-                        :class="isDark ? 'bg-[#3a3b3c]/60 border-[#4e4f50]' : 'bg-gray-50 border-gray-200'"
-                        class="flex items-center gap-2.5 px-3 py-2 rounded-xl border"
-                      >
-                        <svg class="w-4 h-4 text-blue-500 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
-                        </svg>
-                        <input
-                          v-model="publicLink"
-                          @input="onPublicUrlInput"
-                          type="url"
-                          placeholder="Paste web link here (https://...)"
-                          :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'"
-                          class="w-full bg-transparent text-xs sm:text-sm focus:outline-none"
-                        />
-                      </div>
-
-                      <!-- Title & Tag row -->
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          v-model="publicTitle"
-                          type="text"
-                          placeholder="Link Title (e.g. GitHub)"
-                          :class="isDark ? 'bg-[#3a3b3c]/60 border-[#4e4f50] text-gray-100 placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'"
-                          class="text-xs px-3 py-2 rounded-xl border outline-none font-medium"
-                        />
-                        <input
-                          v-model="publicFolder"
-                          type="text"
-                          placeholder="Topic Tag (e.g. Technology)"
-                          :class="isDark ? 'bg-[#3a3b3c]/60 border-[#4e4f50] text-gray-100 placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'"
-                          class="text-xs px-3 py-2 rounded-xl border outline-none font-medium"
-                        />
-                      </div>
-
-                      <!-- Rich Link Preview inside Composer if URL is set -->
-                      <div
-                        v-if="publicLink"
-                        :class="isDark ? 'bg-[#2a2b2d] border-[#3e4043]' : 'bg-[#faf9f6] border-[#e8e7e3]'"
-                        class="rounded-xl border p-3 flex items-center gap-3"
-                      >
-                        <div class="w-10 h-10 rounded-lg bg-white flex items-center justify-center flex-shrink-0 shadow-xs border overflow-hidden">
-                          <img
-                            :src="getSiteIconUrl(publicLink)"
-                            alt="icon"
-                            class="w-5 h-5 object-contain"
-                            @error="onFaviconError($event, publicLink)"
+                        <!-- URL Input -->
+                        <div
+                          :class="
+                            isDark
+                              ? 'bg-[#3a3b3c]/60 border-[#4e4f50]'
+                              : 'bg-gray-50 border-gray-200'
+                          "
+                          class="flex items-center gap-2.5 px-3 py-2 rounded-xl border"
+                        >
+                          <svg
+                            class="w-4 h-4 text-blue-500 flex-shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                          >
+                            <path
+                              d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"
+                            />
+                          </svg>
+                          <input
+                            v-model="publicLink"
+                            @input="onPublicUrlInput"
+                            type="url"
+                            placeholder="Paste web link here (https://...)"
+                            :class="
+                              isDark
+                                ? 'text-gray-100 placeholder-gray-500'
+                                : 'text-gray-900 placeholder-gray-400'
+                            "
+                            class="w-full bg-transparent text-xs sm:text-sm focus:outline-none"
                           />
                         </div>
-                        <div class="min-w-0 flex-1">
-                          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 truncate">
-                            {{ getDomain(publicLink) }}
+
+                        <!-- Title & Tag row -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            v-model="publicTitle"
+                            type="text"
+                            placeholder="Link Title (e.g. GitHub)"
+                            :class="
+                              isDark
+                                ? 'bg-[#3a3b3c]/60 border-[#4e4f50] text-gray-100 placeholder-gray-500'
+                                : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
+                            "
+                            class="text-xs px-3 py-2 rounded-xl border outline-none font-medium"
+                          />
+                          <input
+                            v-model="publicFolder"
+                            type="text"
+                            placeholder="Topic Tag (e.g. Technology)"
+                            :class="
+                              isDark
+                                ? 'bg-[#3a3b3c]/60 border-[#4e4f50] text-gray-100 placeholder-gray-500'
+                                : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
+                            "
+                            class="text-xs px-3 py-2 rounded-xl border outline-none font-medium"
+                          />
+                        </div>
+
+                        <!-- Rich Link Preview inside Composer if URL is set -->
+                        <div
+                          v-if="publicLink"
+                          :class="
+                            isDark
+                              ? 'bg-[#2a2b2d] border-[#3e4043]'
+                              : 'bg-[#faf9f6] border-[#e8e7e3]'
+                          "
+                          class="rounded-xl border p-3 flex items-center gap-3"
+                        >
+                          <div
+                            class="w-10 h-10 rounded-lg bg-white flex items-center justify-center flex-shrink-0 shadow-xs border overflow-hidden"
+                          >
+                            <img
+                              :src="getSiteIconUrl(publicLink)"
+                              alt="icon"
+                              class="w-5 h-5 object-contain"
+                              @error="onFaviconError($event, publicLink)"
+                            />
                           </div>
-                          <div class="text-xs font-semibold truncate text-gray-900 dark:text-gray-100">
-                            {{ publicTitle || getDomain(publicLink) }}
-                          </div>
-                          <div class="text-[11px] text-gray-500 truncate font-mono">
-                            {{ publicLink }}
+                          <div class="min-w-0 flex-1">
+                            <div
+                              class="text-[10px] font-bold uppercase tracking-wider text-gray-500 truncate"
+                            >
+                              {{ getDomain(publicLink) }}
+                            </div>
+                            <div
+                              class="text-xs font-semibold truncate text-gray-900 dark:text-gray-100"
+                            >
+                              {{ publicTitle || getDomain(publicLink) }}
+                            </div>
+                            <div
+                              class="text-[11px] text-gray-500 truncate font-mono"
+                            >
+                              {{ publicLink }}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
 
-                    <!-- Post Button -->
-                    <div :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'" class="p-4 border-t flex items-center justify-end gap-2">
-                      <button
-                        @click="closeCreatePostModal"
-                        type="button"
-                        :class="isDark ? 'hover:bg-[#3a3b3c] text-gray-300' : 'hover:bg-gray-100 text-gray-600'"
-                        class="px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                      <!-- Post Button -->
+                      <div
+                        :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'"
+                        class="p-4 border-t flex items-center justify-end gap-2"
                       >
-                        Cancel
-                      </button>
-                      <button
-                        @click="handlePublishPublic"
-                        :disabled="isPublishingPublic || !publicLink.trim()"
-                        type="button"
-                        class="bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-semibold px-6 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shadow-xs"
-                      >
-                        {{ isPublishingPublic ? 'Posting...' : 'Post' }}
-                      </button>
+                        <button
+                          @click="closeCreatePostModal"
+                          type="button"
+                          :class="
+                            isDark
+                              ? 'hover:bg-[#3a3b3c] text-gray-300'
+                              : 'hover:bg-gray-100 text-gray-600'
+                          "
+                          class="px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          @click="handlePublishPublic"
+                          :disabled="isPublishingPublic || !publicLink.trim()"
+                          type="button"
+                          class="bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-semibold px-6 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shadow-xs"
+                        >
+                          {{ isPublishingPublic ? "Posting..." : "Post" }}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </transition>
+                </transition>
               </Teleport>
 
               <!-- FEED POSTS (Public or Private depending on tab) -->
               <!-- If Public tab -->
               <template v-if="feedTab === 'public'">
-                <div v-if="filteredPublicBookmarks.length > 0" class="space-y-4">
+                <div
+                  v-if="filteredPublicBookmarks.length > 0"
+                  class="space-y-4"
+                >
                   <article
                     v-for="item in filteredPublicBookmarks"
                     :key="item.id"
-                    :class="isDark ? 'bg-[#242526] border-[#3a3b3c]' : 'bg-white border-[#dadce0]'"
+                    :class="
+                      isDark
+                        ? 'bg-[#242526] border-[#3a3b3c]'
+                        : 'bg-white border-[#dadce0]'
+                    "
                     class="rounded-xl border shadow-xs overflow-hidden transition-all"
                   >
                     <!-- Post Header -->
                     <div class="p-3.5 pb-2 flex items-center justify-between">
                       <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs">
+                        <div
+                          class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs"
+                        >
                           {{ getAuthorInitial(item.authorEmail) }}
                         </div>
 
                         <div>
                           <div class="flex items-center gap-1.5">
-                            <span :class="isDark ? 'text-gray-100' : 'text-gray-900'" class="text-sm font-semibold">
+                            <span
+                              :class="
+                                isDark ? 'text-gray-100' : 'text-gray-900'
+                              "
+                              class="text-sm font-semibold"
+                            >
                               {{ item.authorEmail || "Community User" }}
                             </span>
                           </div>
 
-                          <div :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="flex items-center gap-1.5 text-[11px]">
-                            <span>{{ formatRelativeTime(item.createdAt) || 'Recent' }}</span>
+                          <div
+                            :class="isDark ? 'text-gray-400' : 'text-gray-500'"
+                            class="flex items-center gap-1.5 text-[11px]"
+                          >
+                            <span>{{
+                              formatRelativeTime(item.createdAt) || "Recent"
+                            }}</span>
                             <span>•</span>
                             <span class="inline-flex items-center gap-1">
-                              <svg class="w-3 h-3 fill-current opacity-70" viewBox="0 0 24 24">
-                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                              <svg
+                                class="w-3 h-3 fill-current opacity-70"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                                />
                               </svg>
                               Public
                             </span>
-                            <span v-if="item.folderName && item.folderName !== 'General'" class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-medium" :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-gray-100 text-gray-600'">
+                            <span
+                              v-if="
+                                item.folderName && item.folderName !== 'General'
+                              "
+                              class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-medium"
+                              :class="
+                                isDark
+                                  ? 'bg-white/10 text-gray-300'
+                                  : 'bg-gray-100 text-gray-600'
+                              "
+                            >
                               #{{ item.folderName }}
                             </span>
                           </div>
@@ -2189,22 +2851,35 @@ onUnmounted(() => {
 
                       <!-- Delete Button if author -->
                       <button
-                        v-if="(authUser?.uid && item.authorUid === authUser.uid) || (authUser?.email && item.authorEmail === authUser.email)"
+                        v-if="
+                          (authUser?.uid && item.authorUid === authUser.uid) ||
+                          (authUser?.email &&
+                            item.authorEmail === authUser.email)
+                        "
                         @click="handleDeletePublic(item.id)"
                         type="button"
-                        :class="isDark ? 'text-gray-400 hover:text-red-400 hover:bg-white/5' : 'text-gray-400 hover:text-red-600 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-400 hover:text-red-400 hover:bg-white/5'
+                            : 'text-gray-400 hover:text-red-600 hover:bg-gray-100'
+                        "
                         class="p-1.5 rounded-full transition cursor-pointer"
                         title="Delete post"
                       >
                         <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                          <path
+                            d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                          />
                         </svg>
                       </button>
                     </div>
 
                     <!-- Post Caption / Thoughts about the link -->
                     <div v-if="item.notes" class="px-3.5 pt-1 pb-2.5">
-                      <p :class="isDark ? 'text-gray-200' : 'text-gray-800'" class="text-[13px] sm:text-[14px] leading-relaxed break-words">
+                      <p
+                        :class="isDark ? 'text-gray-200' : 'text-gray-800'"
+                        class="text-[13px] sm:text-[14px] leading-relaxed break-words"
+                      >
                         {{ item.notes }}
                       </p>
                     </div>
@@ -2215,7 +2890,11 @@ onUnmounted(() => {
                         :href="ensureHttpUrl(item.link)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :class="isDark ? 'bg-[#2a2b2d] hover:bg-[#333437] border-[#3e4043]' : 'bg-[#faf9f6] hover:bg-[#f4f3ee] border-[#e8e7e3]'"
+                        :class="
+                          isDark
+                            ? 'bg-[#2a2b2d] hover:bg-[#333437] border-[#3e4043]'
+                            : 'bg-[#faf9f6] hover:bg-[#f4f3ee] border-[#e8e7e3]'
+                        "
                         class="block rounded-xl border overflow-hidden transition group cursor-pointer"
                       >
                         <div class="p-3 flex items-start gap-3">
@@ -2233,18 +2912,37 @@ onUnmounted(() => {
                           </div>
 
                           <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                            <div
+                              class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                            >
                               <span>{{ getDomain(item.link) }}</span>
-                              <svg class="w-3 h-3 opacity-60" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd" />
+                              <svg
+                                class="w-3 h-3 opacity-60"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                              >
+                                <path
+                                  fill-rule="evenodd"
+                                  d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+                                  clip-rule="evenodd"
+                                />
                               </svg>
                             </div>
 
-                            <h4 :class="isDark ? 'text-gray-100 group-hover:text-blue-400' : 'text-gray-900 group-hover:text-blue-600'" class="text-sm font-semibold leading-snug line-clamp-2 mt-0.5 transition-colors">
+                            <h4
+                              :class="
+                                isDark
+                                  ? 'text-gray-100 group-hover:text-blue-400'
+                                  : 'text-gray-900 group-hover:text-blue-600'
+                              "
+                              class="text-sm font-semibold leading-snug line-clamp-2 mt-0.5 transition-colors"
+                            >
                               {{ item.name }}
                             </h4>
 
-                            <p class="text-[11px] text-gray-400 dark:text-gray-500 font-mono truncate mt-0.5">
+                            <p
+                              class="text-[11px] text-gray-400 dark:text-gray-500 font-mono truncate mt-0.5"
+                            >
                               {{ item.link }}
                             </p>
                           </div>
@@ -2254,39 +2952,66 @@ onUnmounted(() => {
 
                     <!-- Stats Row -->
                     <div
-                      v-if="(item.likes && item.likes.length > 0) || (commentsMap[item.id] && commentsMap[item.id].length > 0)"
+                      v-if="
+                        (item.likes && item.likes.length > 0) ||
+                        (commentsMap[item.id] &&
+                          commentsMap[item.id].length > 0)
+                      "
                       :class="isDark ? 'text-gray-400' : 'text-gray-500'"
                       class="px-3.5 pb-2 flex items-center justify-between text-[11px]"
                     >
-                      <div v-if="item.likes && item.likes.length > 0" class="flex items-center gap-1">
-                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500 text-white text-[9px]">👍</span>
+                      <div
+                        v-if="item.likes && item.likes.length > 0"
+                        class="flex items-center gap-1"
+                      >
+                        <span
+                          class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500 text-white text-[9px]"
+                          >👍</span
+                        >
                         <span>{{ item.likes.length }}</span>
                       </div>
                       <div v-else></div>
 
                       <button
-                        v-if="commentsMap[item.id] && commentsMap[item.id].length > 0"
+                        v-if="
+                          commentsMap[item.id] &&
+                          commentsMap[item.id].length > 0
+                        "
                         @click="toggleComments(item.id)"
                         type="button"
                         class="hover:underline cursor-pointer"
                       >
-                        {{ commentsMap[item.id].length }} {{ commentsMap[item.id].length === 1 ? 'comment' : 'comments' }}
+                        {{ commentsMap[item.id].length }}
+                        {{
+                          commentsMap[item.id].length === 1
+                            ? "comment"
+                            : "comments"
+                        }}
                       </button>
                     </div>
 
                     <!-- Facebook Action Bar -->
-                    <div :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'" class="border-t mx-3.5 py-1 flex items-center justify-between">
+                    <div
+                      :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'"
+                      class="border-t mx-3.5 py-1 flex items-center justify-between"
+                    >
                       <!-- Like Button -->
                       <button
                         @click="handleToggleLike(item)"
                         type="button"
-                        :class="hasUserLiked(item)
-                          ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                          : (isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100')"
+                        :class="
+                          hasUserLiked(item)
+                            ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                            : isDark
+                              ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                              : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/>
+                          <path
+                            d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"
+                          />
                         </svg>
                         <span>Like</span>
                       </button>
@@ -2295,13 +3020,19 @@ onUnmounted(() => {
                       <button
                         @click="toggleComments(item.id)"
                         type="button"
-                        :class="isCommentsOpen(item.id)
-                          ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                          : (isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100')"
+                        :class="
+                          isCommentsOpen(item.id)
+                            ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                            : isDark
+                              ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                              : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>
+                          <path
+                            d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"
+                          />
                         </svg>
                         <span>Comment</span>
                       </button>
@@ -2310,11 +3041,17 @@ onUnmounted(() => {
                       <button
                         @click="handleSavePublic(item)"
                         type="button"
-                        :class="isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                            : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20">
-                          <path d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z" />
+                          <path
+                            d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z"
+                          />
                         </svg>
                         <span>Save</span>
                       </button>
@@ -2323,12 +3060,18 @@ onUnmounted(() => {
                       <button
                         @click="copyLink(item.link, item.name)"
                         type="button"
-                        :class="isDark ? 'text-gray-400 hover:bg-[#3a3b3c]' : 'text-gray-500 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-400 hover:bg-[#3a3b3c]'
+                            : 'text-gray-500 hover:bg-gray-100'
+                        "
                         class="p-1.5 rounded-lg transition cursor-pointer"
                         title="Copy link"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                          <path
+                            d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+                          />
                         </svg>
                       </button>
                     </div>
@@ -2336,17 +3079,29 @@ onUnmounted(() => {
                     <!-- COMMENTS SECTION -->
                     <div
                       v-if="isCommentsOpen(item.id)"
-                      :class="isDark ? 'border-[#3a3b3c] bg-[#1c1e21]' : 'border-gray-200 bg-gray-50/50'"
+                      :class="
+                        isDark
+                          ? 'border-[#3a3b3c] bg-[#1c1e21]'
+                          : 'border-gray-200 bg-gray-50/50'
+                      "
                       class="border-t p-3.5 space-y-3"
                     >
                       <!-- List of comments -->
-                      <div v-if="commentsMap[item.id] && commentsMap[item.id].length > 0" class="space-y-2.5">
+                      <div
+                        v-if="
+                          commentsMap[item.id] &&
+                          commentsMap[item.id].length > 0
+                        "
+                        class="space-y-2.5"
+                      >
                         <div
                           v-for="comment in commentsMap[item.id]"
                           :key="comment.id"
                           class="flex items-start gap-2.5 group"
                         >
-                          <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-gray-500 to-gray-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs">
+                          <div
+                            class="w-8 h-8 rounded-full bg-gradient-to-tr from-gray-500 to-gray-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs"
+                          >
                             {{ getAuthorInitial(comment.authorEmail) }}
                           </div>
 
@@ -2355,13 +3110,27 @@ onUnmounted(() => {
                               :class="isDark ? 'bg-[#3a3b3c]' : 'bg-[#f0f2f5]'"
                               class="rounded-2xl px-3 py-2 inline-block max-w-[95%] space-y-0.5 shadow-xs"
                             >
-                              <div class="flex items-center justify-between gap-3">
-                                <span :class="isDark ? 'text-gray-200' : 'text-gray-900'" class="text-xs font-semibold">
+                              <div
+                                class="flex items-center justify-between gap-3"
+                              >
+                                <span
+                                  :class="
+                                    isDark ? 'text-gray-200' : 'text-gray-900'
+                                  "
+                                  class="text-xs font-semibold"
+                                >
                                   {{ comment.authorEmail || "Anonymous" }}
                                 </span>
                                 <button
-                                  v-if="(authUser?.uid && comment.authorUid === authUser.uid) || (authUser?.email && comment.authorEmail === authUser.email)"
-                                  @click="handleDeleteComment(item.id, comment.id)"
+                                  v-if="
+                                    (authUser?.uid &&
+                                      comment.authorUid === authUser.uid) ||
+                                    (authUser?.email &&
+                                      comment.authorEmail === authUser.email)
+                                  "
+                                  @click="
+                                    handleDeleteComment(item.id, comment.id)
+                                  "
                                   type="button"
                                   class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition cursor-pointer text-[10px]"
                                   title="Delete comment"
@@ -2369,50 +3138,89 @@ onUnmounted(() => {
                                   ✕
                                 </button>
                               </div>
-                              <p :class="isDark ? 'text-gray-200' : 'text-gray-800'" class="text-xs leading-relaxed break-words">
+                              <p
+                                :class="
+                                  isDark ? 'text-gray-200' : 'text-gray-800'
+                                "
+                                class="text-xs leading-relaxed break-words"
+                              >
                                 {{ comment.text }}
                               </p>
                             </div>
-                            <div :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="text-[10px] pl-2 pt-0.5">
-                              {{ formatRelativeTime(comment.createdAt) || 'Just now' }}
+                            <div
+                              :class="
+                                isDark ? 'text-gray-400' : 'text-gray-500'
+                              "
+                              class="text-[10px] pl-2 pt-0.5"
+                            >
+                              {{
+                                formatRelativeTime(comment.createdAt) ||
+                                "Just now"
+                              }}
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      <div v-else-if="commentsLoadingMap[item.id]" class="text-xs text-gray-400 text-center py-2">
+                      <div
+                        v-else-if="commentsLoadingMap[item.id]"
+                        class="text-xs text-gray-400 text-center py-2"
+                      >
                         Loading comments...
                       </div>
 
-                      <div v-else class="text-xs text-gray-400 text-center py-1">
+                      <div
+                        v-else
+                        class="text-xs text-gray-400 text-center py-1"
+                      >
                         No comments yet. Write a comment about this link!
                       </div>
 
                       <!-- Add comment input box -->
-                      <form @submit.prevent="submitComment(item.id)" class="flex items-center gap-2 pt-1">
-                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs">
+                      <form
+                        @submit.prevent="submitComment(item.id)"
+                        class="flex items-center gap-2 pt-1"
+                      >
+                        <div
+                          class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs"
+                        >
                           {{ getAuthorInitial(authUser?.email) }}
                         </div>
 
                         <div
-                          :class="isDark ? 'bg-[#3a3b3c] border-[#4e4f50]' : 'bg-[#f0f2f5] border-gray-200'"
+                          :class="
+                            isDark
+                              ? 'bg-[#3a3b3c] border-[#4e4f50]'
+                              : 'bg-[#f0f2f5] border-gray-200'
+                          "
                           class="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full border transition"
                         >
                           <input
                             v-model="commentInputs[item.id]"
                             type="text"
                             placeholder="Write a comment about this link..."
-                            :class="isDark ? 'text-gray-100 placeholder-gray-400' : 'text-gray-900 placeholder-gray-500'"
+                            :class="
+                              isDark
+                                ? 'text-gray-100 placeholder-gray-400'
+                                : 'text-gray-900 placeholder-gray-500'
+                            "
                             class="w-full bg-transparent text-xs focus:outline-none"
                           />
                           <button
                             type="submit"
                             :disabled="!commentInputs[item.id]?.trim()"
-                            :class="commentInputs[item.id]?.trim() ? 'text-blue-500 hover:text-blue-600 cursor-pointer' : 'text-gray-400 opacity-40'"
+                            :class="
+                              commentInputs[item.id]?.trim()
+                                ? 'text-blue-500 hover:text-blue-600 cursor-pointer'
+                                : 'text-gray-400 opacity-40'
+                            "
                             class="transition flex-shrink-0 p-1"
                           >
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                            <svg
+                              class="w-3.5 h-3.5 fill-current"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
                             </svg>
                           </button>
                         </div>
@@ -2424,19 +3232,41 @@ onUnmounted(() => {
                 <!-- Empty state for Public Feed -->
                 <div
                   v-else
-                  :class="isDark ? 'bg-[#242526] border-[#3a3b3c]' : 'bg-white border-[#dadce0]'"
+                  :class="
+                    isDark
+                      ? 'bg-[#242526] border-[#3a3b3c]'
+                      : 'bg-white border-[#dadce0]'
+                  "
                   class="rounded-xl border p-12 text-center shadow-xs"
                 >
-                  <div class="h-16 w-16 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto mb-3">
+                  <div
+                    class="h-16 w-16 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto mb-3"
+                  >
                     <svg class="w-8 h-8 fill-current" viewBox="0 0 24 24">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                      <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                      />
                     </svg>
                   </div>
-                  <h3 :class="isDark ? 'text-gray-200' : 'text-gray-900'" class="text-sm font-semibold">
-                    {{ searchQuery.trim() ? `No public links match "${searchQuery.trim()}"` : 'No posts in the Public Feed yet' }}
+                  <h3
+                    :class="isDark ? 'text-gray-200' : 'text-gray-900'"
+                    class="text-sm font-semibold"
+                  >
+                    {{
+                      searchQuery.trim()
+                        ? `No public links match "${searchQuery.trim()}"`
+                        : "No posts in the Public Feed yet"
+                    }}
                   </h3>
-                  <p :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="text-xs mt-1 max-w-sm mx-auto">
-                    {{ searchQuery.trim() ? 'Try another keyword or be the first to share this link.' : 'Be the first to share a link with the community using the box above.' }}
+                  <p
+                    :class="isDark ? 'text-gray-400' : 'text-gray-500'"
+                    class="text-xs mt-1 max-w-sm mx-auto"
+                  >
+                    {{
+                      searchQuery.trim()
+                        ? "Try another keyword or be the first to share this link."
+                        : "Be the first to share a link with the community using the box above."
+                    }}
                   </p>
                   <button
                     @click="openCreatePostModal(false)"
@@ -2454,30 +3284,69 @@ onUnmounted(() => {
                   <article
                     v-for="bookmark in friendsSharedBookmarks"
                     :key="bookmark.id"
-                    :class="isDark ? 'bg-[#242526] border-[#3a3b3c]' : 'bg-white border-[#dadce0]'"
+                    :class="
+                      isDark
+                        ? 'bg-[#242526] border-[#3a3b3c]'
+                        : 'bg-white border-[#dadce0]'
+                    "
                     class="rounded-xl border shadow-xs overflow-hidden transition-all"
                   >
                     <!-- Post Header -->
                     <div class="p-3.5 pb-2 flex items-center justify-between">
                       <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs">
-                          {{ getAuthorInitial(bookmark.sharedFrom || bookmark.fromEmail) }}
+                        <div
+                          class="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs"
+                        >
+                          {{
+                            getAuthorInitial(
+                              bookmark.sharedFrom || bookmark.fromEmail,
+                            )
+                          }}
                         </div>
 
                         <div>
                           <div class="flex items-center gap-1.5">
-                            <span :class="isDark ? 'text-gray-100' : 'text-gray-900'" class="text-sm font-semibold">
-                              {{ bookmark.sharedFrom || bookmark.fromEmail || "Friend" }}
+                            <span
+                              :class="
+                                isDark ? 'text-gray-100' : 'text-gray-900'
+                              "
+                              class="text-sm font-semibold"
+                            >
+                              {{
+                                bookmark.sharedFrom ||
+                                bookmark.fromEmail ||
+                                "Friend"
+                              }}
                             </span>
-                            <span :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="text-xs font-normal">shared a link with you</span>
+                            <span
+                              :class="
+                                isDark ? 'text-gray-400' : 'text-gray-500'
+                              "
+                              class="text-xs font-normal"
+                              >shared a link with you</span
+                            >
                           </div>
 
-                          <div :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="flex items-center gap-1.5 text-[11px]">
-                            <span>{{ formatRelativeTime(bookmark.updatedAt || bookmark.createdAt) || 'Recent' }}</span>
+                          <div
+                            :class="isDark ? 'text-gray-400' : 'text-gray-500'"
+                            class="flex items-center gap-1.5 text-[11px]"
+                          >
+                            <span>{{
+                              formatRelativeTime(
+                                bookmark.updatedAt || bookmark.createdAt,
+                              ) || "Recent"
+                            }}</span>
                             <span>•</span>
-                            <span class="inline-flex items-center gap-1 text-purple-500">
-                              <svg class="w-3 h-3 fill-current opacity-80" viewBox="0 0 24 24">
-                                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                            <span
+                              class="inline-flex items-center gap-1 text-purple-500"
+                            >
+                              <svg
+                                class="w-3 h-3 fill-current opacity-80"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
+                                />
                               </svg>
                               Private
                             </span>
@@ -2489,19 +3358,28 @@ onUnmounted(() => {
                       <button
                         @click="deleteBookmark(bookmark.id)"
                         type="button"
-                        :class="isDark ? 'text-gray-400 hover:text-red-400 hover:bg-white/5' : 'text-gray-400 hover:text-red-600 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-400 hover:text-red-400 hover:bg-white/5'
+                            : 'text-gray-400 hover:text-red-600 hover:bg-gray-100'
+                        "
                         class="p-1.5 rounded-full transition cursor-pointer"
                         title="Delete from shared"
                       >
                         <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                          <path
+                            d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                          />
                         </svg>
                       </button>
                     </div>
 
                     <!-- Post Caption / Note from friend -->
                     <div v-if="bookmark.notes" class="px-3.5 pt-1 pb-2.5">
-                      <p :class="isDark ? 'text-gray-200' : 'text-gray-800'" class="text-[13px] sm:text-[14px] leading-relaxed break-words">
+                      <p
+                        :class="isDark ? 'text-gray-200' : 'text-gray-800'"
+                        class="text-[13px] sm:text-[14px] leading-relaxed break-words"
+                      >
                         {{ bookmark.notes }}
                       </p>
                     </div>
@@ -2512,7 +3390,11 @@ onUnmounted(() => {
                         :href="ensureHttpUrl(bookmark.link)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :class="isDark ? 'bg-[#2a2b2d] hover:bg-[#333437] border-[#3e4043]' : 'bg-[#faf9f6] hover:bg-[#f4f3ee] border-[#e8e7e3]'"
+                        :class="
+                          isDark
+                            ? 'bg-[#2a2b2d] hover:bg-[#333437] border-[#3e4043]'
+                            : 'bg-[#faf9f6] hover:bg-[#f4f3ee] border-[#e8e7e3]'
+                        "
                         class="block rounded-xl border overflow-hidden transition group cursor-pointer"
                       >
                         <div class="p-3 flex items-start gap-3">
@@ -2530,18 +3412,37 @@ onUnmounted(() => {
                           </div>
 
                           <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                            <div
+                              class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                            >
                               <span>{{ getDomain(bookmark.link) }}</span>
-                              <svg class="w-3 h-3 opacity-60" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd" />
+                              <svg
+                                class="w-3 h-3 opacity-60"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                              >
+                                <path
+                                  fill-rule="evenodd"
+                                  d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+                                  clip-rule="evenodd"
+                                />
                               </svg>
                             </div>
 
-                            <h4 :class="isDark ? 'text-gray-100 group-hover:text-blue-400' : 'text-gray-900 group-hover:text-blue-600'" class="text-sm font-semibold leading-snug line-clamp-2 mt-0.5 transition-colors">
+                            <h4
+                              :class="
+                                isDark
+                                  ? 'text-gray-100 group-hover:text-blue-400'
+                                  : 'text-gray-900 group-hover:text-blue-600'
+                              "
+                              class="text-sm font-semibold leading-snug line-clamp-2 mt-0.5 transition-colors"
+                            >
                               {{ bookmark.name }}
                             </h4>
 
-                            <p class="text-[11px] text-gray-400 dark:text-gray-500 font-mono truncate mt-0.5">
+                            <p
+                              class="text-[11px] text-gray-400 dark:text-gray-500 font-mono truncate mt-0.5"
+                            >
                               {{ bookmark.link }}
                             </p>
                           </div>
@@ -2551,38 +3452,65 @@ onUnmounted(() => {
 
                     <!-- Stats Row -->
                     <div
-                      v-if="(bookmark.likes && bookmark.likes.length > 0) || (commentsMap[bookmark.id] && commentsMap[bookmark.id].length > 0)"
+                      v-if="
+                        (bookmark.likes && bookmark.likes.length > 0) ||
+                        (commentsMap[bookmark.id] &&
+                          commentsMap[bookmark.id].length > 0)
+                      "
                       :class="isDark ? 'text-gray-400' : 'text-gray-500'"
                       class="px-3.5 pb-2 flex items-center justify-between text-[11px]"
                     >
-                      <div v-if="bookmark.likes && bookmark.likes.length > 0" class="flex items-center gap-1">
-                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500 text-white text-[9px]">👍</span>
+                      <div
+                        v-if="bookmark.likes && bookmark.likes.length > 0"
+                        class="flex items-center gap-1"
+                      >
+                        <span
+                          class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500 text-white text-[9px]"
+                          >👍</span
+                        >
                         <span>{{ bookmark.likes.length }}</span>
                       </div>
                       <div v-else></div>
 
                       <button
-                        v-if="commentsMap[bookmark.id] && commentsMap[bookmark.id].length > 0"
+                        v-if="
+                          commentsMap[bookmark.id] &&
+                          commentsMap[bookmark.id].length > 0
+                        "
                         @click="toggleComments(bookmark.id)"
                         type="button"
                         class="hover:underline cursor-pointer"
                       >
-                        {{ commentsMap[bookmark.id].length }} {{ commentsMap[bookmark.id].length === 1 ? 'comment' : 'comments' }}
+                        {{ commentsMap[bookmark.id].length }}
+                        {{
+                          commentsMap[bookmark.id].length === 1
+                            ? "comment"
+                            : "comments"
+                        }}
                       </button>
                     </div>
 
                     <!-- Facebook Action Bar -->
-                    <div :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'" class="border-t mx-3.5 py-1 flex items-center justify-between">
+                    <div
+                      :class="isDark ? 'border-[#3a3b3c]' : 'border-gray-200'"
+                      class="border-t mx-3.5 py-1 flex items-center justify-between"
+                    >
                       <button
                         @click="handleToggleLike(bookmark)"
                         type="button"
-                        :class="hasUserLiked(bookmark)
-                          ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                          : (isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100')"
+                        :class="
+                          hasUserLiked(bookmark)
+                            ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                            : isDark
+                              ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                              : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/>
+                          <path
+                            d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"
+                          />
                         </svg>
                         <span>Like</span>
                       </button>
@@ -2590,13 +3518,19 @@ onUnmounted(() => {
                       <button
                         @click="toggleComments(bookmark.id)"
                         type="button"
-                        :class="isCommentsOpen(bookmark.id)
-                          ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                          : (isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100')"
+                        :class="
+                          isCommentsOpen(bookmark.id)
+                            ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                            : isDark
+                              ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                              : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>
+                          <path
+                            d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"
+                          />
                         </svg>
                         <span>Comment</span>
                       </button>
@@ -2605,11 +3539,17 @@ onUnmounted(() => {
                         :href="ensureHttpUrl(bookmark.link)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :class="isDark ? 'text-gray-300 hover:bg-[#3a3b3c]' : 'text-gray-600 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-300 hover:bg-[#3a3b3c]'
+                            : 'text-gray-600 hover:bg-gray-100'
+                        "
                         class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>
+                          <path
+                            d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"
+                          />
                         </svg>
                         <span>Open</span>
                       </a>
@@ -2617,12 +3557,18 @@ onUnmounted(() => {
                       <button
                         @click="copyLink(bookmark.link, bookmark.name)"
                         type="button"
-                        :class="isDark ? 'text-gray-400 hover:bg-[#3a3b3c]' : 'text-gray-500 hover:bg-gray-100'"
+                        :class="
+                          isDark
+                            ? 'text-gray-400 hover:bg-[#3a3b3c]'
+                            : 'text-gray-500 hover:bg-gray-100'
+                        "
                         class="p-1.5 rounded-lg transition cursor-pointer"
                         title="Copy link"
                       >
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                          <path
+                            d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+                          />
                         </svg>
                       </button>
                     </div>
@@ -2630,16 +3576,28 @@ onUnmounted(() => {
                     <!-- COMMENTS SECTION -->
                     <div
                       v-if="isCommentsOpen(bookmark.id)"
-                      :class="isDark ? 'border-[#3a3b3c] bg-[#1c1e21]' : 'border-gray-200 bg-gray-50/50'"
+                      :class="
+                        isDark
+                          ? 'border-[#3a3b3c] bg-[#1c1e21]'
+                          : 'border-gray-200 bg-gray-50/50'
+                      "
                       class="border-t p-3.5 space-y-3"
                     >
-                      <div v-if="commentsMap[bookmark.id] && commentsMap[bookmark.id].length > 0" class="space-y-2.5">
+                      <div
+                        v-if="
+                          commentsMap[bookmark.id] &&
+                          commentsMap[bookmark.id].length > 0
+                        "
+                        class="space-y-2.5"
+                      >
                         <div
                           v-for="comment in commentsMap[bookmark.id]"
                           :key="comment.id"
                           class="flex items-start gap-2.5 group"
                         >
-                          <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-gray-500 to-gray-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs">
+                          <div
+                            class="w-8 h-8 rounded-full bg-gradient-to-tr from-gray-500 to-gray-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs"
+                          >
                             {{ getAuthorInitial(comment.authorEmail) }}
                           </div>
 
@@ -2648,13 +3606,27 @@ onUnmounted(() => {
                               :class="isDark ? 'bg-[#3a3b3c]' : 'bg-[#f0f2f5]'"
                               class="rounded-2xl px-3 py-2 inline-block max-w-[95%] space-y-0.5 shadow-xs"
                             >
-                              <div class="flex items-center justify-between gap-3">
-                                <span :class="isDark ? 'text-gray-200' : 'text-gray-900'" class="text-xs font-semibold">
+                              <div
+                                class="flex items-center justify-between gap-3"
+                              >
+                                <span
+                                  :class="
+                                    isDark ? 'text-gray-200' : 'text-gray-900'
+                                  "
+                                  class="text-xs font-semibold"
+                                >
                                   {{ comment.authorEmail || "Anonymous" }}
                                 </span>
                                 <button
-                                  v-if="(authUser?.uid && comment.authorUid === authUser.uid) || (authUser?.email && comment.authorEmail === authUser.email)"
-                                  @click="handleDeleteComment(bookmark.id, comment.id)"
+                                  v-if="
+                                    (authUser?.uid &&
+                                      comment.authorUid === authUser.uid) ||
+                                    (authUser?.email &&
+                                      comment.authorEmail === authUser.email)
+                                  "
+                                  @click="
+                                    handleDeleteComment(bookmark.id, comment.id)
+                                  "
                                   type="button"
                                   class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition cursor-pointer text-[10px]"
                                   title="Delete comment"
@@ -2662,50 +3634,89 @@ onUnmounted(() => {
                                   ✕
                                 </button>
                               </div>
-                              <p :class="isDark ? 'text-gray-200' : 'text-gray-800'" class="text-xs leading-relaxed break-words">
+                              <p
+                                :class="
+                                  isDark ? 'text-gray-200' : 'text-gray-800'
+                                "
+                                class="text-xs leading-relaxed break-words"
+                              >
                                 {{ comment.text }}
                               </p>
                             </div>
-                            <div :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="text-[10px] pl-2 pt-0.5">
-                              {{ formatRelativeTime(comment.createdAt) || 'Just now' }}
+                            <div
+                              :class="
+                                isDark ? 'text-gray-400' : 'text-gray-500'
+                              "
+                              class="text-[10px] pl-2 pt-0.5"
+                            >
+                              {{
+                                formatRelativeTime(comment.createdAt) ||
+                                "Just now"
+                              }}
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      <div v-else-if="commentsLoadingMap[bookmark.id]" class="text-xs text-gray-400 text-center py-2">
+                      <div
+                        v-else-if="commentsLoadingMap[bookmark.id]"
+                        class="text-xs text-gray-400 text-center py-2"
+                      >
                         Loading comments...
                       </div>
 
-                      <div v-else class="text-xs text-gray-400 text-center py-1">
+                      <div
+                        v-else
+                        class="text-xs text-gray-400 text-center py-1"
+                      >
                         No comments yet. Write a comment about this link!
                       </div>
 
                       <!-- Add comment input box -->
-                      <form @submit.prevent="submitComment(bookmark.id)" class="flex items-center gap-2 pt-1">
-                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs">
+                      <form
+                        @submit.prevent="submitComment(bookmark.id)"
+                        class="flex items-center gap-2 pt-1"
+                      >
+                        <div
+                          class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-white font-bold flex items-center justify-center flex-shrink-0 text-xs shadow-xs"
+                        >
                           {{ getAuthorInitial(authUser?.email) }}
                         </div>
 
                         <div
-                          :class="isDark ? 'bg-[#3a3b3c] border-[#4e4f50]' : 'bg-[#f0f2f5] border-gray-200'"
+                          :class="
+                            isDark
+                              ? 'bg-[#3a3b3c] border-[#4e4f50]'
+                              : 'bg-[#f0f2f5] border-gray-200'
+                          "
                           class="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full border transition"
                         >
                           <input
                             v-model="commentInputs[bookmark.id]"
                             type="text"
                             placeholder="Write a comment about this link..."
-                            :class="isDark ? 'text-gray-100 placeholder-gray-400' : 'text-gray-900 placeholder-gray-500'"
+                            :class="
+                              isDark
+                                ? 'text-gray-100 placeholder-gray-400'
+                                : 'text-gray-900 placeholder-gray-500'
+                            "
                             class="w-full bg-transparent text-xs focus:outline-none"
                           />
                           <button
                             type="submit"
                             :disabled="!commentInputs[bookmark.id]?.trim()"
-                            :class="commentInputs[bookmark.id]?.trim() ? 'text-blue-500 hover:text-blue-600 cursor-pointer' : 'text-gray-400 opacity-40'"
+                            :class="
+                              commentInputs[bookmark.id]?.trim()
+                                ? 'text-blue-500 hover:text-blue-600 cursor-pointer'
+                                : 'text-gray-400 opacity-40'
+                            "
                             class="transition flex-shrink-0 p-1"
                           >
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                            <svg
+                              class="w-3.5 h-3.5 fill-current"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
                             </svg>
                           </button>
                         </div>
@@ -2717,19 +3728,41 @@ onUnmounted(() => {
                 <!-- Empty state for Private Feed -->
                 <div
                   v-else
-                  :class="isDark ? 'bg-[#242526] border-[#3a3b3c]' : 'bg-white border-[#dadce0]'"
+                  :class="
+                    isDark
+                      ? 'bg-[#242526] border-[#3a3b3c]'
+                      : 'bg-white border-[#dadce0]'
+                  "
                   class="rounded-xl border p-12 text-center shadow-xs"
                 >
-                  <div class="h-16 w-16 rounded-full bg-purple-500/10 text-purple-500 flex items-center justify-center mx-auto mb-3">
+                  <div
+                    class="h-16 w-16 rounded-full bg-purple-500/10 text-purple-500 flex items-center justify-center mx-auto mb-3"
+                  >
                     <svg class="w-8 h-8 fill-current" viewBox="0 0 24 24">
-                      <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                      <path
+                        d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
+                      />
                     </svg>
                   </div>
-                  <h3 :class="isDark ? 'text-gray-200' : 'text-gray-900'" class="text-sm font-semibold">
-                    {{ searchQuery.trim() ? `No shared links match "${searchQuery.trim()}"` : 'No private bookmarks from friends yet' }}
+                  <h3
+                    :class="isDark ? 'text-gray-200' : 'text-gray-900'"
+                    class="text-sm font-semibold"
+                  >
+                    {{
+                      searchQuery.trim()
+                        ? `No shared links match "${searchQuery.trim()}"`
+                        : "No private bookmarks from friends yet"
+                    }}
                   </h3>
-                  <p :class="isDark ? 'text-gray-400' : 'text-gray-500'" class="text-xs mt-1 max-w-sm mx-auto">
-                    {{ searchQuery.trim() ? 'Try another search keyword.' : 'Bookmarks your friends share with your email will appear here in your feed.' }}
+                  <p
+                    :class="isDark ? 'text-gray-400' : 'text-gray-500'"
+                    class="text-xs mt-1 max-w-sm mx-auto"
+                  >
+                    {{
+                      searchQuery.trim()
+                        ? "Try another search keyword."
+                        : "Bookmarks your friends share with your email will appear here in your feed."
+                    }}
                   </p>
                   <button
                     @click="openAccountModal"
@@ -2747,653 +3780,1037 @@ onUnmounted(() => {
           <!-- REGULAR BOOKMARKS VIEW (Pinned & Others)      -->
           <!-- ============================================== -->
           <template v-else>
-          <!-- Search Bar (Swapped from header) -->
-          <div class="max-w-[580px] mx-auto w-full mb-6">
-            <div
-              :class="[
-                isDark
-                  ? 'bg-[#202124] border-[#3c4043] text-gray-100 hover:border-[#5f6368] focus-within:border-amber-400/50'
-                  : 'bg-white border-[#e0e0e0] text-slate-900 hover:border-[#dadce0] focus-within:border-amber-400/60 shadow-sm',
-                'w-full relative flex items-center rounded-xl h-11 transition-colors px-3.5 border'
-              ]"
-            >
-              <button
-                @click="onSearchIconClick"
-                type="button"
-                :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
-                class="p-1 rounded cursor-pointer flex-shrink-0"
-                :title="searchQuery.trim() ? (filteredBookmarks.length > 0 ? 'Open bookmark' : 'Search Google') : 'Search'"
-              >
-                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-                </svg>
-              </button>
-
-              <input
-                ref="searchInputRef"
-                v-model="searchQuery"
-                @keydown.enter.prevent="handleSearchEnter"
-                type="text"
-                placeholder="Search bookmarks"
-                :class="isDark ? 'text-[#e8eaed] placeholder-[#9aa0a6]' : 'text-[#202124] placeholder-[#5f6368]'"
-                class="w-full bg-transparent border-0 outline-none px-2.5 text-sm"
-              />
-
-              <!-- Search Google pill when no bookmarks found -->
-              <button
-                v-if="searchQuery.trim() && filteredBookmarks.length === 0"
-                @click="searchGoogle(searchQuery)"
-                type="button"
-                :class="isDark ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30' : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200'"
-                class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer transition flex-shrink-0 border mr-1"
-                title="No bookmark found. Press Enter or click to search Google"
-              >
-                <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span class="hidden md:inline text-[11px] font-normal">Search Google ↵</span>
-              </button>
-
-              <span
-                v-if="!searchQuery"
-                :class="isDark ? 'text-gray-500' : 'text-gray-400'"
-                class="hidden md:inline-block text-[10px] font-mono px-1 rounded font-medium"
-              >
-                Ctrl+K
-              </span>
-
-              <button
-                v-if="searchQuery"
-                @click="searchQuery = ''"
-                type="button"
-                :class="isDark ? 'text-[#9aa0a6] hover:bg-[#3c4043]' : 'text-[#5f6368] hover:bg-gray-200'"
-                class="p-1 rounded transition cursor-pointer flex-shrink-0"
-                title="Clear search"
-              >
-                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- Section: PINNED Bookmarks -->
-          <section v-if="pinnedBookmarks.length > 0">
-            <div class="max-w-7xl mx-auto mb-2 px-1 flex items-center gap-1.5">
-              <span class="text-amber-500 text-[11px]">📌</span>
-              <h2 :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'" class="text-[10px] font-bold uppercase tracking-wider">
-                Pinned
-              </h2>
-            </div>
-
-            <!-- Cards Grid for Pinned (Flat Minimal, No Shadows) -->
-            <div
-              @dragover.prevent
-              @drop="handleSectionDrop($event, true)"
-              :class="viewMode === 'grid'
-                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[50px]'
-                : 'max-w-3xl mx-auto space-y-3 min-h-[50px]'"
-            >
-              <article
-                v-for="bookmark in pinnedBookmarks"
-                :key="bookmark.id"
-                :style="getCardStyle(bookmark.color)"
-                @click="openEditNote(bookmark)"
-                :draggable="dragHandleHoveredId === bookmark.id"
-                @dragstart="handleDragStart($event, bookmark)"
-                @dragover.prevent="handleDragOver($event, bookmark)"
-                @dragenter.prevent="handleDragEnter($event, bookmark)"
-                @dragleave="handleDragLeave($event, bookmark)"
-                @drop="handleDrop($event, bookmark)"
-                @dragend="handleDragEnd"
-                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+            <!-- Search Bar (Swapped from header) -->
+            <div class="max-w-[580px] mx-auto w-full mb-6">
+              <div
                 :class="[
-                  draggedBookmark?.id === bookmark.id
-                    ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
-                    : '',
-                  dragOverBookmarkId === bookmark.id && draggedBookmark?.id !== bookmark.id
-                    ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
-                    : ''
+                  isDark
+                    ? 'bg-[#202124] border-[#3c4043] text-gray-100 hover:border-[#5f6368] focus-within:border-amber-400/50'
+                    : 'bg-white border-[#e0e0e0] text-slate-900 hover:border-[#dadce0] focus-within:border-amber-400/60 shadow-sm',
+                  'w-full relative flex items-center rounded-xl h-11 transition-colors px-3.5 border',
                 ]"
               >
-                <div>
-                  <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
-                  <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <!-- Site Favicon -->
-                      <div
-                        class="w-6 h-6 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                        :class="isDark ? 'bg-white/10' : 'bg-black/5'"
-                      >
-                        <img
-                          :src="getSiteIconUrl(bookmark.link)"
-                          alt="icon"
-                          class="w-4 h-4 object-contain"
-                          loading="lazy"
-                          @error="onFaviconError($event, bookmark.link)"
-                        />
-                      </div>
-
-                      <!-- Domain -->
-                      <span
-                        :class="isDark ? 'text-gray-300' : 'text-slate-700'"
-                        class="text-xs font-medium truncate"
-                      >
-                        {{ getDomain(bookmark.link) }}
-                      </span>
-
-                      <!-- Category Badge if detected -->
-                      <span
-                        v-if="getLinkTypeBadge(bookmark)"
-                        :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-600'"
-                        class="text-[10px] px-1.5 py-0.2 rounded font-medium"
-                      >
-                        {{ getLinkTypeBadge(bookmark).label }}
-                      </span>
-                    </div>
-
-                    <div class="flex items-center gap-0.5 flex-shrink-0">
-                      <!-- Drag Handle Button with Dragging Icon -->
-                      <button
-                        type="button"
-                        @mouseenter="dragHandleHoveredId = bookmark.id"
-                        @mouseleave="handleDragHandleLeave"
-                        @mousedown="dragHandleHoveredId = bookmark.id"
-                        @touchstart.passive="dragHandleHoveredId = bookmark.id"
-                        @click.stop
-                        :class="isDark ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10' : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'"
-                        class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
-                        title="Drag to sort"
-                        aria-label="Drag to sort"
-                      >
-                        <svg class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24">
-                          <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                        </svg>
-                      </button>
-
-                      <!-- Pin Button -->
-                      <button
-                        @click.stop="togglePin(bookmark, $event)"
-                        type="button"
-                        :class="bookmark.pinned
-                          ? 'text-amber-500'
-                          : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
-                        class="p-1 rounded transition flex-shrink-0 cursor-pointer"
-                        :title="bookmark.pinned ? 'Unpin' : 'Pin'"
-                      >
-                        <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Bookmark Title -->
-                  <h3
-                    :class="isDark ? 'text-gray-100' : 'text-slate-900'"
-                    class="text-sm font-semibold leading-snug truncate mb-1.5"
-                    :title="bookmark.name"
-                  >
-                    {{ bookmark.name }}
-                  </h3>
-
-                  <!-- Optional Notes Display -->
-                  <p
-                    v-if="bookmark.notes"
-                    :class="isDark ? 'text-gray-300' : 'text-slate-600'"
-                    class="text-xs leading-relaxed mb-2 line-clamp-2"
-                  >
-                    {{ bookmark.notes.replace(/\[[ xX]\]\s*/g, '') }}
-                  </p>
-
-                  <!-- Direct URL Link Row (Click to open, copy button) -->
-                  <div class="flex items-center justify-between gap-1.5 my-1.5">
-                    <a
-                      :href="bookmark.link"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      @click.stop
-                      :class="isDark ? 'text-amber-400/90 hover:text-amber-300' : 'text-amber-600 hover:text-amber-700'"
-                      class="text-[11px] font-mono truncate hover:underline flex items-center gap-1"
-                      :title="bookmark.link"
-                    >
-                      <span>{{ getLinkDisplayPath(bookmark.link) }}</span>
-                      <svg class="w-3 h-3 flex-shrink-0 opacity-70" viewBox="0 0 20 20" fill="currentColor">
-                        <path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd" />
-                      </svg>
-                    </a>
-
-                    <!-- Folder label tag chip -->
-                    <button
-                      @click.stop="selectedFolderFilter = bookmark.folderName || 'General'"
-                      type="button"
-                      :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-700'"
-                      class="text-[10px] px-1.5 py-0.5 rounded font-medium truncate max-w-[90px] cursor-pointer"
-                      title="Filter by label"
-                    >
-                      #{{ bookmark.folderName || "General" }}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Bottom Minimal Action Bar -->
-                <div
-                  :class="isDark ? 'border-white/10' : 'border-black/10'"
-                  class="pt-1.5 mt-2 border-t flex items-center justify-between opacity-80 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"
+                <button
+                  @click="onSearchIconClick"
+                  type="button"
+                  :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
+                  class="p-1 rounded cursor-pointer flex-shrink-0"
+                  :title="
+                    searchQuery.trim()
+                      ? filteredBookmarks.length > 0
+                        ? 'Open bookmark'
+                        : 'Search Google'
+                      : 'Search'
+                  "
                 >
-                  <div class="w-full flex items-center justify-between">
-                    <!-- Color Palette Action -->
-                    <div class="relative">
-                      <button
-                        @click.stop="activeColorPickerCardId = activeColorPickerCardId === bookmark.id ? null : bookmark.id"
-                        type="button"
-                        :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                        class="p-1.5 rounded transition cursor-pointer"
-                        title="Background color"
-                      >
-                        <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4.35 19.4c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l1.9-1.9C9.22 19.59 10.57 20 12 20c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 15c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/>
-                        </svg>
-                      </button>
+                  <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                    <path
+                      d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+                    />
+                  </svg>
+                </button>
 
-                      <!-- Popover Swatches -->
-                      <div
-                        v-if="activeColorPickerCardId === bookmark.id"
-                        @click.stop
-                        :class="isDark ? 'bg-[#303134] border-[#5f6368]' : 'bg-white border-[#dadce0]'"
-                        class="absolute left-0 bottom-8 p-1.5 rounded-xl border z-50 flex flex-wrap gap-1 w-32 shadow-none"
-                      >
-                        <button
-                          v-for="c in KEEP_COLORS"
-                          :key="c.name"
-                          @click="changeCardColor(bookmark, c.bg)"
-                          :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
-                          class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 hover:scale-110 transition cursor-pointer"
-                          :title="c.name"
-                        ></button>
-                      </div>
-                    </div>
+                <input
+                  ref="searchInputRef"
+                  v-model="searchQuery"
+                  @keydown.enter.prevent="handleSearchEnter"
+                  type="text"
+                  placeholder="Search bookmarks"
+                  :class="
+                    isDark
+                      ? 'text-[#e8eaed] placeholder-[#9aa0a6]'
+                      : 'text-[#202124] placeholder-[#5f6368]'
+                  "
+                  class="w-full bg-transparent border-0 outline-none px-2.5 text-sm"
+                />
 
-                    <!-- Copy Link Action -->
-                    <button
-                      @click.stop="copyLink(bookmark.link, bookmark.name)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Copy link"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
-                      </svg>
-                    </button>
+                <!-- Search Google pill when no bookmarks found -->
+                <button
+                  v-if="searchQuery.trim() && filteredBookmarks.length === 0"
+                  @click="searchGoogle(searchQuery)"
+                  type="button"
+                  :class="
+                    isDark
+                      ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30'
+                      : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-200'
+                  "
+                  class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer transition flex-shrink-0 border mr-1"
+                  title="No bookmark found. Press Enter or click to search Google"
+                >
+                  <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
+                  </svg>
+                  <span class="hidden md:inline text-[11px] font-normal"
+                    >Search Google ↵</span
+                  >
+                </button>
 
-                    <!-- Share Action -->
-                    <button
-                      @click.stop="openShareModalForBookmark(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Share with friends"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/>
-                      </svg>
-                    </button>
+                <span
+                  v-if="!searchQuery"
+                  :class="isDark ? 'text-gray-500' : 'text-gray-400'"
+                  class="hidden md:inline-block text-[10px] font-mono px-1 rounded font-medium"
+                >
+                  Ctrl+K
+                </span>
 
-                    <!-- Publish to Public Feed Action -->
-                    <button
-                      @click.stop="quickPublishBookmark(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Publish to Public Feed"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                      </svg>
-                    </button>
-
-                    <!-- Edit Action -->
-                    <button
-                      @click.stop="openEditNote(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Edit bookmark"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"/>
-                      </svg>
-                    </button>
-
-                    <!-- Delete Action -->
-                    <button
-                      @click.stop="deleteBookmark(bookmark.id)"
-                      type="button"
-                      class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
-                      title="Delete bookmark"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          <!-- Section: OTHERS / All Bookmarks (Flat Minimal) -->
-          <section>
-            <div v-if="pinnedBookmarks.length > 0" class="max-w-7xl mx-auto mb-2 px-1">
-              <h2 :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'" class="text-[10px] font-bold uppercase tracking-wider">
-                Others
-              </h2>
-            </div>
-
-            <!-- Empty State -->
-            <div
-              v-if="otherBookmarks.length === 0 && pinnedBookmarks.length === 0"
-              class="flex flex-col items-center justify-center py-16 text-center px-4"
-            >
-              <div class="h-16 w-16 rounded-full bg-amber-400/10 flex items-center justify-center mb-3">
-                <span class="text-2xl">{{ searchQuery.trim() ? '🔍' : '💡' }}</span>
+                <button
+                  v-if="searchQuery"
+                  @click="searchQuery = ''"
+                  type="button"
+                  :class="
+                    isDark
+                      ? 'text-[#9aa0a6] hover:bg-[#3c4043]'
+                      : 'text-[#5f6368] hover:bg-gray-200'
+                  "
+                  class="p-1 rounded transition cursor-pointer flex-shrink-0"
+                  title="Clear search"
+                >
+                  <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                    <path
+                      d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                    />
+                  </svg>
+                </button>
               </div>
-              <h3 :class="isDark ? 'text-gray-300' : 'text-slate-800'" class="text-sm font-medium">
-                {{ searchQuery.trim() ? `No bookmarks match "${searchQuery.trim()}"` : 'Bookmarks you add appear here' }}
-              </h3>
-              <p :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="text-xs mt-1 max-w-sm">
-                {{ searchQuery.trim() ? 'No saved bookmarks found. You can search for this directly on Google.' : 'Use the box above to save your first bookmark.' }}
-              </p>
-
-              <!-- Quick action to search Google -->
-              <button
-                v-if="searchQuery.trim()"
-                @click="searchGoogle(searchQuery)"
-                type="button"
-                :class="isDark
-                  ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'"
-                class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border transition cursor-pointer"
-              >
-                <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span>Search Google for "{{ searchQuery.trim() }}"</span>
-                <svg class="w-3.5 h-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                  <polyline points="15 3 21 3 21 9"></polyline>
-                  <line x1="10" y1="14" x2="21" y2="3"></line>
-                </svg>
-              </button>
-              <span v-if="searchQuery.trim()" :class="isDark ? 'text-gray-500' : 'text-gray-400'" class="text-[11px] mt-2">
-                Press <kbd class="px-1.5 py-0.5 rounded text-[10px] font-mono border" :class="isDark ? 'bg-white/5 border-white/10' : 'bg-gray-100 border-gray-300'">Enter</kbd> to open in Google
-              </span>
             </div>
 
-            <!-- Cards Grid for Other Bookmarks (Flat Minimal, No Shadows) -->
+            <!-- Quick Links Row (50x50px, corners rounded 30px) -->
             <div
-              v-else
-              @dragover.prevent
-              @drop="handleSectionDrop($event, false)"
-              :class="viewMode === 'grid'
-                ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[80px]'
-                : 'max-w-3xl mx-auto space-y-3 min-h-[80px]'"
+              v-if="
+                !searchQuery &&
+                selectedFolderFilter !== 'FEED' &&
+                quickLinks.length > 0
+              "
+              class="max-w-4xl mx-auto mb-7 px-2"
             >
-              <article
-                v-for="bookmark in otherBookmarks"
-                :key="bookmark.id"
-                :style="getCardStyle(bookmark.color)"
-                @click="openEditNote(bookmark)"
-                :draggable="dragHandleHoveredId === bookmark.id"
-                @dragstart="handleDragStart($event, bookmark)"
-                @dragover.prevent="handleDragOver($event, bookmark)"
-                @dragenter.prevent="handleDragEnter($event, bookmark)"
-                @dragleave="handleDragLeave($event, bookmark)"
-                @drop="handleDrop($event, bookmark)"
-                @dragend="handleDragEnd"
-                class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
-                :class="[
-                  draggedBookmark?.id === bookmark.id
-                    ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
-                    : '',
-                  dragOverBookmarkId === bookmark.id && draggedBookmark?.id !== bookmark.id
-                    ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
-                    : ''
-                ]"
+              <div
+                class="flex items-center justify-center flex-wrap gap-4 sm:gap-6 py-2"
               >
-                <div>
-                  <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
-                  <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <!-- Site Favicon -->
-                      <div
-                        class="w-6 h-6 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                        :class="isDark ? 'bg-white/10' : 'bg-black/5'"
-                      >
-                        <img
-                          :src="getSiteIconUrl(bookmark.link)"
-                          alt="icon"
-                          class="w-4 h-4 object-contain"
-                          loading="lazy"
-                          @error="onFaviconError($event, bookmark.link)"
-                        />
-                      </div>
-
-                      <!-- Domain -->
-                      <span
-                        :class="isDark ? 'text-gray-300' : 'text-slate-700'"
-                        class="text-xs font-medium truncate"
-                      >
-                        {{ getDomain(bookmark.link) }}
-                      </span>
-
-                      <!-- Category Badge if detected -->
-                      <span
-                        v-if="getLinkTypeBadge(bookmark)"
-                        :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-600'"
-                        class="text-[10px] px-1.5 py-0.2 rounded font-medium"
-                      >
-                        {{ getLinkTypeBadge(bookmark).label }}
-                      </span>
-                    </div>
-
-                    <div class="flex items-center gap-0.5 flex-shrink-0">
-                      <!-- Drag Handle Button with Dragging Icon -->
-                      <button
-                        type="button"
-                        @mouseenter="dragHandleHoveredId = bookmark.id"
-                        @mouseleave="handleDragHandleLeave"
-                        @mousedown="dragHandleHoveredId = bookmark.id"
-                        @touchstart.passive="dragHandleHoveredId = bookmark.id"
-                        @click.stop
-                        :class="isDark ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10' : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'"
-                        class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
-                        title="Drag to sort"
-                        aria-label="Drag to sort"
-                      >
-                        <svg class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24">
-                          <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                        </svg>
-                      </button>
-
-                      <!-- Pin Button -->
-                      <button
-                        @click.stop="togglePin(bookmark, $event)"
-                        type="button"
-                        :class="bookmark.pinned
-                          ? 'text-amber-500'
-                          : (isDark ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-700')"
-                        class="p-1 rounded transition flex-shrink-0 cursor-pointer"
-                        :title="bookmark.pinned ? 'Unpin' : 'Pin'"
-                      >
-                        <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-                          <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Bookmark Title -->
-                  <h3
-                    :class="isDark ? 'text-gray-100' : 'text-slate-900'"
-                    class="text-sm font-semibold leading-snug truncate mb-1.5"
-                    :title="bookmark.name"
-                  >
-                    {{ bookmark.name }}
-                  </h3>
-
-                  <!-- Optional Notes Display -->
-                  <p
-                    v-if="bookmark.notes"
-                    :class="isDark ? 'text-gray-300' : 'text-slate-600'"
-                    class="text-xs leading-relaxed mb-2 line-clamp-2"
-                  >
-                    {{ bookmark.notes.replace(/\[[ xX]\]\s*/g, '') }}
-                  </p>
-
-                  <!-- Direct URL Link Row (Click to open, copy button) -->
-                  <div class="flex items-center justify-between gap-1.5 my-1.5">
-                    <a
-                      :href="bookmark.link"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      @click.stop
-                      :class="isDark ? 'text-amber-400/90 hover:text-amber-300' : 'text-amber-600 hover:text-amber-700'"
-                      class="text-[11px] font-mono truncate hover:underline flex items-center gap-1"
-                      :title="bookmark.link"
-                    >
-                      <span>{{ getLinkDisplayPath(bookmark.link) }}</span>
-                      <svg class="w-3 h-3 flex-shrink-0 opacity-70" viewBox="0 0 20 20" fill="currentColor">
-                        <path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd" />
-                      </svg>
-                    </a>
-
-                    <!-- Folder label tag chip -->
-                    <button
-                      @click.stop="selectedFolderFilter = bookmark.folderName || 'General'"
-                      type="button"
-                      :class="isDark ? 'bg-white/10 text-gray-300' : 'bg-black/5 text-gray-700'"
-                      class="text-[10px] px-1.5 py-0.5 rounded font-medium truncate max-w-[90px] cursor-pointer"
-                      title="Filter by label"
-                    >
-                      #{{ bookmark.folderName || "General" }}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Bottom Minimal Action Bar -->
-                <div
-                  :class="isDark ? 'border-white/10' : 'border-black/10'"
-                  class="pt-1.5 mt-2 border-t flex items-center justify-between opacity-80 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"
+                <a
+                  v-for="item in quickLinks"
+                  :key="item.id"
+                  :href="item.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="item.title + ' (' + item.url + ')'"
+                  class="group flex flex-col items-center gap-1.5 flex-shrink-0 cursor-pointer"
                 >
-                  <div class="w-full flex items-center justify-between">
-                    <!-- Color Palette Action -->
-                    <div class="relative">
-                      <button
-                        @click.stop="activeColorPickerCardId = activeColorPickerCardId === bookmark.id ? null : bookmark.id"
-                        type="button"
-                        :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                        class="p-1.5 rounded transition cursor-pointer"
-                        title="Background color"
-                      >
-                        <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4.35 19.4c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l1.9-1.9C9.22 19.59 10.57 20 12 20c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 15c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/>
-                        </svg>
-                      </button>
+                  <!-- 50x50px container with corners rounded 30px -->
+                  <div
+                    class="w-[50px] h-[50px] overflow-hidden flex items-center justify-center border shadow-xs transition-all group-hover:shadow-md relative"
+                    :class="
+                      isDark
+                        ? 'bg-[#2a2b2d] border-[#3c4043] group-hover:border-amber-400/60'
+                        : 'bg-white border-[#dadce0] group-hover:border-amber-500/60'
+                    "
+                    style="border-radius: 30px; width: 50px; height: 50px"
+                  >
+                    <img
+                      :src="item.icon"
+                      :alt="item.title"
+                      class="w-[30px] h-[30px] object-contain transition-transform"
+                      loading="lazy"
+                      @error="onQuickLinkIconError($event, item)"
+                    />
+                  </div>
+                  <!-- Title Label -->
+                  <span
+                    class="text-[11px] font-medium tracking-tight truncate max-w-[68px] text-center transition-colors"
+                    :class="
+                      isDark
+                        ? 'text-gray-300 group-hover:text-amber-400'
+                        : 'text-slate-700 group-hover:text-amber-600'
+                    "
+                  >
+                    {{ item.title }}
+                  </span>
+                </a>
 
-                      <!-- Popover Swatches -->
-                      <div
-                        v-if="activeColorPickerCardId === bookmark.id"
-                        @click.stop
-                        :class="isDark ? 'bg-[#303134] border-[#5f6368]' : 'bg-white border-[#dadce0]'"
-                        class="absolute left-0 bottom-8 p-1.5 rounded-xl border z-50 flex flex-wrap gap-1 w-32 shadow-none"
-                      >
+                <!-- Add / Customize Quick Link Button -->
+                <button
+                  @click="openQuickLinksModal"
+                  type="button"
+                  title="Add or edit Quick Links"
+                  class="group flex flex-col items-center gap-1.5 transition-transform hover:-translate-y-1 active:scale-95 flex-shrink-0 cursor-pointer"
+                >
+                  <div
+                    class="w-[50px] h-[50px] overflow-hidden flex items-center justify-center border border-dashed transition-all group-hover:shadow-md"
+                    :class="
+                      isDark
+                        ? 'bg-white/5 border-white/20 text-gray-400 group-hover:border-amber-400/60 group-hover:text-amber-400'
+                        : 'bg-black/5 border-slate-300 text-slate-500 group-hover:border-amber-500/60 group-hover:text-amber-600'
+                    "
+                    style="border-radius: 30px; width: 50px; height: 50px"
+                  >
+                    <svg
+                      class="w-[30px] h-[30px] p-1 fill-current"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                    </svg>
+                  </div>
+                  <span
+                    class="text-[11px] font-medium tracking-tight truncate max-w-[68px] text-center"
+                    :class="
+                      isDark
+                        ? 'text-gray-400 group-hover:text-amber-400'
+                        : 'text-slate-500 group-hover:text-amber-600'
+                    "
+                  >
+                    Add
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Section: PINNED Bookmarks -->
+            <section v-if="pinnedBookmarks.length > 0">
+              <div
+                class="max-w-7xl mx-auto mb-2 px-1 flex items-center gap-1.5"
+              >
+                <span class="text-amber-500 text-[11px]">📌</span>
+                <h2
+                  :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
+                  class="text-[10px] font-bold uppercase tracking-wider"
+                >
+                  Pinned
+                </h2>
+              </div>
+
+              <!-- Cards Grid for Pinned (Flat Minimal, No Shadows) -->
+              <div
+                @dragover.prevent
+                @drop="handleSectionDrop($event, true)"
+                :class="
+                  viewMode === 'grid'
+                    ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[50px]'
+                    : 'max-w-3xl mx-auto space-y-3 min-h-[50px]'
+                "
+              >
+                <article
+                  v-for="bookmark in pinnedBookmarks"
+                  :key="bookmark.id"
+                  :style="getCardStyle(bookmark.color)"
+                  @click="openEditNote(bookmark)"
+                  :draggable="dragHandleHoveredId === bookmark.id"
+                  @dragstart="handleDragStart($event, bookmark)"
+                  @dragover.prevent="handleDragOver($event, bookmark)"
+                  @dragenter.prevent="handleDragEnter($event, bookmark)"
+                  @dragleave="handleDragLeave($event, bookmark)"
+                  @drop="handleDrop($event, bookmark)"
+                  @dragend="handleDragEnd"
+                  class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                  :class="[
+                    draggedBookmark?.id === bookmark.id
+                      ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
+                      : '',
+                    dragOverBookmarkId === bookmark.id &&
+                    draggedBookmark?.id !== bookmark.id
+                      ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
+                      : '',
+                  ]"
+                >
+                  <div>
+                    <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <!-- Site Favicon -->
+                        <div
+                          class="w-6 h-6 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
+                          :class="isDark ? 'bg-white/10' : 'bg-black/5'"
+                        >
+                          <img
+                            :src="getSiteIconUrl(bookmark.link)"
+                            alt="icon"
+                            class="w-4 h-4 object-contain"
+                            loading="lazy"
+                            @error="onFaviconError($event, bookmark.link)"
+                          />
+                        </div>
+
+                        <!-- Domain -->
+                        <span
+                          :class="isDark ? 'text-gray-300' : 'text-slate-700'"
+                          class="text-xs font-medium truncate"
+                        >
+                          {{ getDomain(bookmark.link) }}
+                        </span>
+
+                        <!-- Category Badge if detected -->
+                        <span
+                          v-if="getLinkTypeBadge(bookmark)"
+                          :class="
+                            isDark
+                              ? 'bg-white/10 text-gray-300'
+                              : 'bg-black/5 text-gray-600'
+                          "
+                          class="text-[10px] px-1.5 py-0.2 rounded font-medium"
+                        >
+                          {{ getLinkTypeBadge(bookmark).label }}
+                        </span>
+                      </div>
+
+                      <div class="flex items-center gap-0.5 flex-shrink-0">
+                        <!-- Drag Handle Button with Dragging Icon -->
                         <button
-                          v-for="c in KEEP_COLORS"
-                          :key="c.name"
-                          @click="changeCardColor(bookmark, c.bg)"
-                          :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
-                          class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 hover:scale-110 transition cursor-pointer"
-                          :title="c.name"
-                        ></button>
+                          type="button"
+                          @mouseenter="dragHandleHoveredId = bookmark.id"
+                          @mouseleave="handleDragHandleLeave"
+                          @mousedown="dragHandleHoveredId = bookmark.id"
+                          @touchstart.passive="
+                            dragHandleHoveredId = bookmark.id
+                          "
+                          @click.stop
+                          :class="
+                            isDark
+                              ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10'
+                              : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
+                          "
+                          class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
+                          title="Drag to sort"
+                          aria-label="Drag to sort"
+                        >
+                          <svg
+                            class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+                            />
+                          </svg>
+                        </button>
+
+                        <!-- Pin Button -->
+                        <button
+                          @click.stop="togglePin(bookmark, $event)"
+                          type="button"
+                          :class="
+                            bookmark.pinned
+                              ? 'text-amber-500'
+                              : isDark
+                                ? 'text-gray-500 hover:text-gray-300'
+                                : 'text-slate-400 hover:text-slate-700'
+                          "
+                          class="p-1 rounded transition flex-shrink-0 cursor-pointer"
+                          :title="bookmark.pinned ? 'Unpin' : 'Pin'"
+                        >
+                          <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                            <path
+                              d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"
+                            />
+                          </svg>
+                        </button>
                       </div>
                     </div>
 
-                    <!-- Copy Link Action -->
-                    <button
-                      @click.stop="copyLink(bookmark.link, bookmark.name)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Copy link"
+                    <!-- Bookmark Title -->
+                    <h3
+                      :class="isDark ? 'text-gray-100' : 'text-slate-900'"
+                      class="text-sm font-semibold leading-snug truncate mb-1.5"
+                      :title="bookmark.name"
                     >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
-                      </svg>
-                    </button>
+                      {{ bookmark.name }}
+                    </h3>
 
-                    <!-- Share Action -->
-                    <button
-                      @click.stop="openShareModalForBookmark(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Share with friends"
+                    <!-- Optional Notes Display -->
+                    <p
+                      v-if="bookmark.notes"
+                      :class="isDark ? 'text-gray-300' : 'text-slate-600'"
+                      class="text-xs leading-relaxed mb-2 line-clamp-2"
                     >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/>
-                      </svg>
-                    </button>
+                      {{ bookmark.notes.replace(/\[[ xX]\]\s*/g, "") }}
+                    </p>
 
-                    <!-- Publish to Public Feed Action -->
-                    <button
-                      @click.stop="quickPublishBookmark(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Publish to Public Feed"
+                    <!-- Direct URL Link Row (Click to open, copy button) -->
+                    <div
+                      class="flex items-center justify-between gap-1.5 my-1.5"
                     >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                      </svg>
-                    </button>
+                      <a
+                        :href="bookmark.link"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                        :class="
+                          isDark
+                            ? 'text-amber-400/90 hover:text-amber-300'
+                            : 'text-amber-600 hover:text-amber-700'
+                        "
+                        class="text-[11px] font-mono truncate hover:underline flex items-center gap-1"
+                        :title="bookmark.link"
+                      >
+                        <span>{{ getLinkDisplayPath(bookmark.link) }}</span>
+                        <svg
+                          class="w-3 h-3 flex-shrink-0 opacity-70"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                        >
+                          <path
+                            fill-rule="evenodd"
+                            d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+                            clip-rule="evenodd"
+                          />
+                        </svg>
+                      </a>
 
-                    <!-- Edit Action -->
-                    <button
-                      @click.stop="openEditNote(bookmark)"
-                      type="button"
-                      :class="isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'"
-                      class="p-1.5 rounded transition cursor-pointer"
-                      title="Edit bookmark"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"/>
-                      </svg>
-                    </button>
-
-                    <!-- Delete Action -->
-                    <button
-                      @click.stop="deleteBookmark(bookmark.id)"
-                      type="button"
-                      class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
-                      title="Delete bookmark"
-                    >
-                      <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                      </svg>
-                    </button>
+                      <!-- Folder label tag chip -->
+                      <button
+                        @click.stop="
+                          selectedFolderFilter =
+                            bookmark.folderName || 'General'
+                        "
+                        type="button"
+                        :class="
+                          isDark
+                            ? 'bg-white/10 text-gray-300'
+                            : 'bg-black/5 text-gray-700'
+                        "
+                        class="text-[10px] px-1.5 py-0.5 rounded font-medium truncate max-w-[90px] cursor-pointer"
+                        title="Filter by label"
+                      >
+                        #{{ bookmark.folderName || "General" }}
+                      </button>
+                    </div>
                   </div>
+
+                  <!-- Bottom Minimal Action Bar -->
+                  <div
+                    :class="isDark ? 'border-white/10' : 'border-black/10'"
+                    class="pt-1.5 mt-2 border-t flex items-center justify-between opacity-80 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"
+                  >
+                    <div class="w-full flex items-center justify-between">
+                      <!-- Color Palette Action -->
+                      <div class="relative">
+                        <button
+                          @click.stop="
+                            activeColorPickerCardId =
+                              activeColorPickerCardId === bookmark.id
+                                ? null
+                                : bookmark.id
+                          "
+                          type="button"
+                          :class="
+                            isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                          "
+                          class="p-1.5 rounded transition cursor-pointer"
+                          title="Background color"
+                        >
+                          <svg
+                            class="h-3.5 w-3.5 fill-current"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4.35 19.4c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l1.9-1.9C9.22 19.59 10.57 20 12 20c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 15c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"
+                            />
+                          </svg>
+                        </button>
+
+                        <!-- Popover Swatches -->
+                        <div
+                          v-if="activeColorPickerCardId === bookmark.id"
+                          @click.stop
+                          :class="
+                            isDark
+                              ? 'bg-[#303134] border-[#5f6368]'
+                              : 'bg-white border-[#dadce0]'
+                          "
+                          class="absolute left-0 bottom-8 p-1.5 rounded-xl border z-50 flex flex-wrap gap-1 w-32 shadow-none"
+                        >
+                          <button
+                            v-for="c in KEEP_COLORS"
+                            :key="c.name"
+                            @click="changeCardColor(bookmark, c.bg)"
+                            :style="{
+                              backgroundColor: isDark ? c.darkBg : c.bg,
+                            }"
+                            class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 hover:scale-110 transition cursor-pointer"
+                            :title="c.name"
+                          ></button>
+                        </div>
+                      </div>
+
+                      <!-- Copy Link Action -->
+                      <button
+                        @click.stop="copyLink(bookmark.link, bookmark.name)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Copy link"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Share Action -->
+                      <button
+                        @click.stop="openShareModalForBookmark(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Share with friends"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Publish to Public Feed Action -->
+                      <button
+                        @click.stop="quickPublishBookmark(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Publish to Public Feed"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Edit Action -->
+                      <button
+                        @click.stop="openEditNote(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Edit bookmark"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Delete Action -->
+                      <button
+                        @click.stop="deleteBookmark(bookmark.id)"
+                        type="button"
+                        class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
+                        title="Delete bookmark"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <!-- Section: OTHERS / All Bookmarks (Flat Minimal) -->
+            <section>
+              <div
+                v-if="pinnedBookmarks.length > 0"
+                class="max-w-7xl mx-auto mb-2 px-1"
+              >
+                <h2
+                  :class="isDark ? 'text-[#9aa0a6]' : 'text-[#5f6368]'"
+                  class="text-[10px] font-bold uppercase tracking-wider"
+                >
+                  Others
+                </h2>
+              </div>
+
+              <!-- Empty State -->
+              <div
+                v-if="
+                  otherBookmarks.length === 0 && pinnedBookmarks.length === 0
+                "
+                class="flex flex-col items-center justify-center py-16 text-center px-4"
+              >
+                <div
+                  class="h-16 w-16 rounded-full bg-amber-400/10 flex items-center justify-center mb-3"
+                >
+                  <span class="text-2xl">{{
+                    searchQuery.trim() ? "🔍" : "💡"
+                  }}</span>
                 </div>
-              </article>
-            </div>
-          </section>
+                <h3
+                  :class="isDark ? 'text-gray-300' : 'text-slate-800'"
+                  class="text-sm font-medium"
+                >
+                  {{
+                    searchQuery.trim()
+                      ? `No bookmarks match "${searchQuery.trim()}"`
+                      : "Bookmarks you add appear here"
+                  }}
+                </h3>
+                <p
+                  :class="isDark ? 'text-gray-400' : 'text-slate-600'"
+                  class="text-xs mt-1 max-w-sm"
+                >
+                  {{
+                    searchQuery.trim()
+                      ? "No saved bookmarks found. You can search for this directly on Google."
+                      : "Use the box above to save your first bookmark."
+                  }}
+                </p>
+
+                <!-- Quick action to search Google -->
+                <button
+                  v-if="searchQuery.trim()"
+                  @click="searchGoogle(searchQuery)"
+                  type="button"
+                  :class="
+                    isDark
+                      ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+                  "
+                  class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
+                  </svg>
+                  <span>Search Google for "{{ searchQuery.trim() }}"</span>
+                  <svg
+                    class="w-3.5 h-3.5 opacity-70"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path
+                      d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+                    ></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </button>
+                <span
+                  v-if="searchQuery.trim()"
+                  :class="isDark ? 'text-gray-500' : 'text-gray-400'"
+                  class="text-[11px] mt-2"
+                >
+                  Press
+                  <kbd
+                    class="px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                    :class="
+                      isDark
+                        ? 'bg-white/5 border-white/10'
+                        : 'bg-gray-100 border-gray-300'
+                    "
+                    >Enter</kbd
+                  >
+                  to open in Google
+                </span>
+              </div>
+
+              <!-- Cards Grid for Other Bookmarks (Flat Minimal, No Shadows) -->
+              <div
+                v-else
+                @dragover.prevent
+                @drop="handleSectionDrop($event, false)"
+                :class="
+                  viewMode === 'grid'
+                    ? 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3 space-y-3 max-w-7xl mx-auto min-h-[80px]'
+                    : 'max-w-3xl mx-auto space-y-3 min-h-[80px]'
+                "
+              >
+                <article
+                  v-for="bookmark in otherBookmarks"
+                  :key="bookmark.id"
+                  :style="getCardStyle(bookmark.color)"
+                  @click="openEditNote(bookmark)"
+                  :draggable="dragHandleHoveredId === bookmark.id"
+                  @dragstart="handleDragStart($event, bookmark)"
+                  @dragover.prevent="handleDragOver($event, bookmark)"
+                  @dragenter.prevent="handleDragEnter($event, bookmark)"
+                  @dragleave="handleDragLeave($event, bookmark)"
+                  @drop="handleDrop($event, bookmark)"
+                  @dragend="handleDragEnd"
+                  class="group break-inside-avoid relative rounded-xl border p-3.5 transition-all flex flex-col justify-between cursor-pointer overflow-hidden mb-3 shadow-none hover:border-[#9aa0a6] dark:hover:border-[#5f6368]"
+                  :class="[
+                    draggedBookmark?.id === bookmark.id
+                      ? 'opacity-40 scale-[0.98] border-dashed border-amber-500/80'
+                      : '',
+                    dragOverBookmarkId === bookmark.id &&
+                    draggedBookmark?.id !== bookmark.id
+                      ? 'ring-2 ring-amber-500 ring-offset-2 dark:ring-offset-[#202124]'
+                      : '',
+                  ]"
+                >
+                  <div>
+                    <!-- Header: Site Favicon + Domain + Drag Handle + Pin Button -->
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <!-- Site Favicon -->
+                        <div
+                          class="w-6 h-6 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
+                          :class="isDark ? 'bg-white/10' : 'bg-black/5'"
+                        >
+                          <img
+                            :src="getSiteIconUrl(bookmark.link)"
+                            alt="icon"
+                            class="w-4 h-4 object-contain"
+                            loading="lazy"
+                            @error="onFaviconError($event, bookmark.link)"
+                          />
+                        </div>
+
+                        <!-- Domain -->
+                        <span
+                          :class="isDark ? 'text-gray-300' : 'text-slate-700'"
+                          class="text-xs font-medium truncate"
+                        >
+                          {{ getDomain(bookmark.link) }}
+                        </span>
+
+                        <!-- Category Badge if detected -->
+                        <span
+                          v-if="getLinkTypeBadge(bookmark)"
+                          :class="
+                            isDark
+                              ? 'bg-white/10 text-gray-300'
+                              : 'bg-black/5 text-gray-600'
+                          "
+                          class="text-[10px] px-1.5 py-0.2 rounded font-medium"
+                        >
+                          {{ getLinkTypeBadge(bookmark).label }}
+                        </span>
+                      </div>
+
+                      <div class="flex items-center gap-0.5 flex-shrink-0">
+                        <!-- Drag Handle Button with Dragging Icon -->
+                        <button
+                          type="button"
+                          @mouseenter="dragHandleHoveredId = bookmark.id"
+                          @mouseleave="handleDragHandleLeave"
+                          @mousedown="dragHandleHoveredId = bookmark.id"
+                          @touchstart.passive="
+                            dragHandleHoveredId = bookmark.id
+                          "
+                          @click.stop
+                          :class="
+                            isDark
+                              ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10'
+                              : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
+                          "
+                          class="p-1 rounded transition cursor-grab active:cursor-grabbing flex items-center justify-center flex-shrink-0"
+                          title="Drag to sort"
+                          aria-label="Drag to sort"
+                        >
+                          <svg
+                            class="h-4 w-4 fill-current opacity-60 group-hover:opacity-100 transition-opacity"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+                            />
+                          </svg>
+                        </button>
+
+                        <!-- Pin Button -->
+                        <button
+                          @click.stop="togglePin(bookmark, $event)"
+                          type="button"
+                          :class="
+                            bookmark.pinned
+                              ? 'text-amber-500'
+                              : isDark
+                                ? 'text-gray-500 hover:text-gray-300'
+                                : 'text-slate-400 hover:text-slate-700'
+                          "
+                          class="p-1 rounded transition flex-shrink-0 cursor-pointer"
+                          :title="bookmark.pinned ? 'Unpin' : 'Pin'"
+                        >
+                          <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                            <path
+                              d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"
+                            />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Bookmark Title -->
+                    <h3
+                      :class="isDark ? 'text-gray-100' : 'text-slate-900'"
+                      class="text-sm font-semibold leading-snug truncate mb-1.5"
+                      :title="bookmark.name"
+                    >
+                      {{ bookmark.name }}
+                    </h3>
+
+                    <!-- Optional Notes Display -->
+                    <p
+                      v-if="bookmark.notes"
+                      :class="isDark ? 'text-gray-300' : 'text-slate-600'"
+                      class="text-xs leading-relaxed mb-2 line-clamp-2"
+                    >
+                      {{ bookmark.notes.replace(/\[[ xX]\]\s*/g, "") }}
+                    </p>
+
+                    <!-- Direct URL Link Row (Click to open, copy button) -->
+                    <div
+                      class="flex items-center justify-between gap-1.5 my-1.5"
+                    >
+                      <a
+                        :href="bookmark.link"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                        :class="
+                          isDark
+                            ? 'text-amber-400/90 hover:text-amber-300'
+                            : 'text-amber-600 hover:text-amber-700'
+                        "
+                        class="text-[11px] font-mono truncate hover:underline flex items-center gap-1"
+                        :title="bookmark.link"
+                      >
+                        <span>{{ getLinkDisplayPath(bookmark.link) }}</span>
+                        <svg
+                          class="w-3 h-3 flex-shrink-0 opacity-70"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                        >
+                          <path
+                            fill-rule="evenodd"
+                            d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+                            clip-rule="evenodd"
+                          />
+                        </svg>
+                      </a>
+
+                      <!-- Folder label tag chip -->
+                      <button
+                        @click.stop="
+                          selectedFolderFilter =
+                            bookmark.folderName || 'General'
+                        "
+                        type="button"
+                        :class="
+                          isDark
+                            ? 'bg-white/10 text-gray-300'
+                            : 'bg-black/5 text-gray-700'
+                        "
+                        class="text-[10px] px-1.5 py-0.5 rounded font-medium truncate max-w-[90px] cursor-pointer"
+                        title="Filter by label"
+                      >
+                        #{{ bookmark.folderName || "General" }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Bottom Minimal Action Bar -->
+                  <div
+                    :class="isDark ? 'border-white/10' : 'border-black/10'"
+                    class="pt-1.5 mt-2 border-t flex items-center justify-between opacity-80 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"
+                  >
+                    <div class="w-full flex items-center justify-between">
+                      <!-- Color Palette Action -->
+                      <div class="relative">
+                        <button
+                          @click.stop="
+                            activeColorPickerCardId =
+                              activeColorPickerCardId === bookmark.id
+                                ? null
+                                : bookmark.id
+                          "
+                          type="button"
+                          :class="
+                            isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                          "
+                          class="p-1.5 rounded transition cursor-pointer"
+                          title="Background color"
+                        >
+                          <svg
+                            class="h-3.5 w-3.5 fill-current"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4.35 19.4c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l1.9-1.9C9.22 19.59 10.57 20 12 20c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 15c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"
+                            />
+                          </svg>
+                        </button>
+
+                        <!-- Popover Swatches -->
+                        <div
+                          v-if="activeColorPickerCardId === bookmark.id"
+                          @click.stop
+                          :class="
+                            isDark
+                              ? 'bg-[#303134] border-[#5f6368]'
+                              : 'bg-white border-[#dadce0]'
+                          "
+                          class="absolute left-0 bottom-8 p-1.5 rounded-xl border z-50 flex flex-wrap gap-1 w-32 shadow-none"
+                        >
+                          <button
+                            v-for="c in KEEP_COLORS"
+                            :key="c.name"
+                            @click="changeCardColor(bookmark, c.bg)"
+                            :style="{
+                              backgroundColor: isDark ? c.darkBg : c.bg,
+                            }"
+                            class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 hover:scale-110 transition cursor-pointer"
+                            :title="c.name"
+                          ></button>
+                        </div>
+                      </div>
+
+                      <!-- Copy Link Action -->
+                      <button
+                        @click.stop="copyLink(bookmark.link, bookmark.name)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Copy link"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Share Action -->
+                      <button
+                        @click.stop="openShareModalForBookmark(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Share with friends"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Publish to Public Feed Action -->
+                      <button
+                        @click.stop="quickPublishBookmark(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Publish to Public Feed"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Edit Action -->
+                      <button
+                        @click.stop="openEditNote(bookmark)"
+                        type="button"
+                        :class="
+                          isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                        "
+                        class="p-1.5 rounded transition cursor-pointer"
+                        title="Edit bookmark"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"
+                          />
+                        </svg>
+                      </button>
+
+                      <!-- Delete Action -->
+                      <button
+                        @click.stop="deleteBookmark(bookmark.id)"
+                        type="button"
+                        class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
+                        title="Delete bookmark"
+                      >
+                        <svg
+                          class="h-3.5 w-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </section>
           </template>
 
           <!-- Mobile Floating Action Button -->
@@ -3406,7 +4823,7 @@ onUnmounted(() => {
             aria-label="Add bookmark"
           >
             <svg class="h-6 w-6 fill-current" viewBox="0 0 24 24">
-              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
             </svg>
           </button>
         </main>
@@ -3424,194 +4841,281 @@ onUnmounted(() => {
               :style="getCardStyle(editColor)"
               class="modal-card-animate w-full max-w-lg rounded-xl border p-4 sm:p-5 transition-colors space-y-3.5 max-h-[90vh] overflow-y-auto shadow-xl my-auto"
             >
-            <!-- Modal Header -->
-            <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-between gap-3 border-b pb-2.5">
-              <span class="text-sm font-semibold">{{ editingBookmark ? 'Edit Bookmark' : 'Add Bookmark' }}</span>
-
-              <button
-                @click="editPinned = !editPinned"
-                type="button"
-                :class="editPinned
-                  ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
-                  : (isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800')"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium transition cursor-pointer"
-              >
-                <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                  <path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
-                </svg>
-                <span>{{ editPinned ? 'Pinned' : 'Pin' }}</span>
-              </button>
-            </div>
-
-            <!-- Destination URL -->
-            <div>
-              <label :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="block text-xs mb-1">Destination URL</label>
+              <!-- Modal Header -->
               <div
-                :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                :class="isDark ? 'border-white/10' : 'border-slate-200'"
+                class="flex items-center justify-between gap-3 border-b pb-2.5"
               >
-                <div
-                  class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                  :class="isDark ? 'bg-white/10' : 'bg-white'"
+                <span class="text-sm font-semibold">{{
+                  editingBookmark ? "Edit Bookmark" : "Add Bookmark"
+                }}</span>
+
+                <button
+                  @click="editPinned = !editPinned"
+                  type="button"
+                  :class="
+                    editPinned
+                      ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                      : isDark
+                        ? 'text-gray-400 hover:text-gray-200'
+                        : 'text-slate-500 hover:text-slate-800'
+                  "
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium transition cursor-pointer"
                 >
-                  <img
-                    v-if="editLink.trim()"
-                    :src="faviconUrl(editLink)"
-                    alt="favicon"
-                    class="w-3.5 h-3.5 object-contain"
-                    @error="$event.target.style.display='none'"
-                  />
-                  <svg v-else :class="isDark ? 'text-gray-400' : 'text-slate-400'" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                    <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+                  <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+                    <path
+                      d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"
+                    />
                   </svg>
+                  <span>{{ editPinned ? "Pinned" : "Pin" }}</span>
+                </button>
+              </div>
+
+              <!-- Destination URL -->
+              <div>
+                <label
+                  :class="isDark ? 'text-gray-400' : 'text-slate-600'"
+                  class="block text-xs mb-1"
+                  >Destination URL</label
+                >
+                <div
+                  :class="
+                    isDark
+                      ? 'bg-black/20 border-white/10'
+                      : 'bg-slate-50 border-slate-200'
+                  "
+                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                >
+                  <div
+                    class="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
+                    :class="isDark ? 'bg-white/10' : 'bg-white'"
+                  >
+                    <img
+                      v-if="editLink.trim()"
+                      :src="faviconUrl(editLink)"
+                      alt="favicon"
+                      class="w-3.5 h-3.5 object-contain"
+                      @error="$event.target.style.display = 'none'"
+                    />
+                    <svg
+                      v-else
+                      :class="isDark ? 'text-gray-400' : 'text-slate-400'"
+                      class="w-3.5 h-3.5 fill-current"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"
+                      />
+                    </svg>
+                  </div>
+
+                  <input
+                    v-model="editLink"
+                    @input="handleEditLinkInput"
+                    @keydown.enter.prevent="saveEditNote"
+                    type="text"
+                    placeholder="https://..."
+                    :class="
+                      isDark
+                        ? 'text-gray-100 placeholder-gray-500'
+                        : 'text-slate-900 placeholder-slate-400'
+                    "
+                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
+                  />
+
+                  <button
+                    v-if="!editLink"
+                    @click="pasteClipboardUrl"
+                    type="button"
+                    :class="
+                      isDark
+                        ? 'text-gray-400 hover:text-gray-200'
+                        : 'text-slate-500 hover:text-slate-800'
+                    "
+                    class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
+                    title="Paste from clipboard"
+                  >
+                    Paste
+                  </button>
+                  <button
+                    v-else
+                    @click="editLink = ''"
+                    type="button"
+                    :class="
+                      isDark
+                        ? 'text-gray-400 hover:text-gray-200'
+                        : 'text-slate-400 hover:text-slate-700'
+                    "
+                    class="p-0.5 text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <!-- Title -->
+              <div>
+                <label
+                  :class="isDark ? 'text-gray-400' : 'text-slate-600'"
+                  class="block text-xs mb-1"
+                  >Title</label
+                >
+                <div
+                  :class="
+                    isDark
+                      ? 'bg-black/20 border-white/10'
+                      : 'bg-slate-50 border-slate-200'
+                  "
+                  class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                >
+                  <input
+                    v-model="editTitle"
+                    @keydown.enter.prevent="saveEditNote"
+                    type="text"
+                    placeholder="Title"
+                    :class="
+                      isDark
+                        ? 'text-gray-100 placeholder-gray-500'
+                        : 'text-slate-900 placeholder-slate-400 font-medium'
+                    "
+                    class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm"
+                  />
+                  <span
+                    v-if="editLink.trim() && getDomain(editLink)"
+                    :class="isDark ? 'text-gray-400' : 'text-slate-500'"
+                    class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
+                  >
+                    {{ getDomain(editLink) }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Notes / Say something about this bookmark -->
+              <div>
+                <label
+                  :class="isDark ? 'text-gray-400' : 'text-slate-600'"
+                  class="block text-xs mb-1"
+                  >Notes</label
+                >
+                <textarea
+                  v-model="editNotes"
+                  rows="3"
+                  placeholder="Say something about this bookmark..."
+                  :class="
+                    isDark
+                      ? 'bg-black/20 border-white/10 text-gray-100 placeholder-gray-500 focus:border-amber-400/60 focus:bg-black/30'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white'
+                  "
+                  class="w-full p-3 rounded-xl border text-xs sm:text-sm resize-none outline-none leading-relaxed transition-colors shadow-2xs"
+                ></textarea>
+              </div>
+
+              <!-- Folder & Color row -->
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 pt-1"
+              >
+                <div class="flex items-center gap-2">
+                  <label
+                    :class="isDark ? 'text-gray-400' : 'text-slate-600'"
+                    class="text-xs"
+                    >Folder:</label
+                  >
+                  <select
+                    v-model="editFolder"
+                    :class="
+                      isDark
+                        ? 'bg-[#202124] text-white border-white/10'
+                        : 'bg-slate-50 text-slate-900 border-slate-300'
+                    "
+                    class="text-xs rounded-lg px-2 py-1 border outline-none cursor-pointer"
+                  >
+                    <option value="General">General</option>
+                    <option
+                      v-for="folder in availableFolders"
+                      :key="folder"
+                      :value="folder"
+                    >
+                      {{ folder }}
+                    </option>
+                  </select>
+                  <button
+                    @click="promptCreateFolder('edit')"
+                    type="button"
+                    :class="
+                      isDark
+                        ? 'text-gray-400 hover:text-gray-200'
+                        : 'text-slate-500 hover:text-slate-800'
+                    "
+                    class="text-xs transition cursor-pointer"
+                  >
+                    + New
+                  </button>
                 </div>
 
-                <input
-                  v-model="editLink"
-                  @input="handleEditLinkInput"
-                  @keydown.enter.prevent="saveEditNote"
-                  type="text"
-                  placeholder="https://..."
-                  :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                  class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm font-mono"
-                />
-
-                <button
-                  v-if="!editLink"
-                  @click="pasteClipboardUrl"
-                  type="button"
-                  :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                  class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition flex-shrink-0 cursor-pointer"
-                  title="Paste from clipboard"
-                >
-                  Paste
-                </button>
-                <button
-                  v-else
-                  @click="editLink = ''"
-                  type="button"
-                  :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'"
-                  class="p-0.5 text-xs cursor-pointer"
-                >
-                  ✕
-                </button>
+                <!-- Swatches -->
+                <div class="flex items-center gap-1 ml-auto">
+                  <button
+                    v-for="c in KEEP_COLORS.slice(0, 6)"
+                    :key="c.name"
+                    @click="editColor = c.bg"
+                    :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
+                    :title="c.name"
+                    :class="
+                      editColor.toLowerCase() === c.bg.toLowerCase()
+                        ? 'ring-2 ring-amber-500'
+                        : ''
+                    "
+                    class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 transition cursor-pointer"
+                  ></button>
+                </div>
               </div>
-            </div>
 
-            <!-- Title -->
-            <div>
-              <label :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="block text-xs mb-1">Title</label>
+              <!-- Action buttons -->
               <div
-                :class="isDark ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'"
-                class="flex items-center gap-2 px-3 py-2 rounded-lg border transition-all"
+                :class="isDark ? 'border-white/10' : 'border-slate-200'"
+                class="flex items-center justify-between gap-2 pt-2.5 border-t"
               >
-                <input
-                  v-model="editTitle"
-                  @keydown.enter.prevent="saveEditNote"
-                  type="text"
-                  placeholder="Title"
-                  :class="isDark ? 'text-gray-100 placeholder-gray-500' : 'text-slate-900 placeholder-slate-400 font-medium'"
-                  class="w-full bg-transparent border-0 outline-none text-xs sm:text-sm"
-                />
-                <span
-                  v-if="editLink.trim() && getDomain(editLink)"
-                  :class="isDark ? 'text-gray-400' : 'text-slate-500'"
-                  class="text-[11px] font-mono truncate max-w-[120px] flex-shrink-0"
-                >
-                  {{ getDomain(editLink) }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Notes / Say something about this bookmark -->
-            <div>
-              <label :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="block text-xs mb-1">Notes</label>
-              <textarea
-                v-model="editNotes"
-                rows="3"
-                placeholder="Say something about this bookmark..."
-                :class="isDark
-                  ? 'bg-black/20 border-white/10 text-gray-100 placeholder-gray-500 focus:border-amber-400/60 focus:bg-black/30'
-                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white'"
-                class="w-full p-3 rounded-xl border text-xs sm:text-sm resize-none outline-none leading-relaxed transition-colors shadow-2xs"
-              ></textarea>
-            </div>
-
-            <!-- Folder & Color row -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div class="flex items-center gap-2">
-                <label :class="isDark ? 'text-gray-400' : 'text-slate-600'" class="text-xs">Folder:</label>
-                <select
-                  v-model="editFolder"
-                  :class="isDark ? 'bg-[#202124] text-white border-white/10' : 'bg-slate-50 text-slate-900 border-slate-300'"
-                  class="text-xs rounded-lg px-2 py-1 border outline-none cursor-pointer"
-                >
-                  <option value="General">General</option>
-                  <option v-for="folder in availableFolders" :key="folder" :value="folder">
-                    {{ folder }}
-                  </option>
-                </select>
                 <button
-                  @click="promptCreateFolder('edit')"
+                  v-if="editingBookmark"
+                  @click="handlePublishFromEditModal"
                   type="button"
-                  :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-slate-500 hover:text-slate-800'"
-                  class="text-xs transition cursor-pointer"
+                  :class="
+                    isDark
+                      ? 'hover:bg-white/10 text-amber-300'
+                      : 'hover:bg-amber-50 text-amber-700'
+                  "
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
+                  title="Publish this bookmark to the Public Feed"
                 >
-                  + New
+                  <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+                    <path
+                      d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+                    />
+                  </svg>
+                  <span>Publish to Public Feed</span>
                 </button>
-              </div>
+                <div v-else></div>
 
-              <!-- Swatches -->
-              <div class="flex items-center gap-1 ml-auto">
-                <button
-                  v-for="c in KEEP_COLORS.slice(0, 6)"
-                  :key="c.name"
-                  @click="editColor = c.bg"
-                  :style="{ backgroundColor: isDark ? c.darkBg : c.bg }"
-                  :title="c.name"
-                  :class="editColor.toLowerCase() === c.bg.toLowerCase() ? 'ring-2 ring-amber-500' : ''"
-                  class="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600 transition cursor-pointer"
-                ></button>
-              </div>
-            </div>
-
-            <!-- Action buttons -->
-            <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-between gap-2 pt-2.5 border-t">
-              <button
-                v-if="editingBookmark"
-                @click="handlePublishFromEditModal"
-                type="button"
-                :class="isDark ? 'hover:bg-white/10 text-amber-300' : 'hover:bg-amber-50 text-amber-700'"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
-                title="Publish this bookmark to the Public Feed"
-              >
-                <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                </svg>
-                <span>Publish to Public Feed</span>
-              </button>
-              <div v-else></div>
-
-              <div class="flex items-center gap-2">
-                <button
-                  @click="isEditModalOpen = false"
-                  type="button"
-                  class="px-3 py-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  @click="saveEditNote"
-                  type="button"
-                  class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
-                >
-                  Save
-                </button>
+                <div class="flex items-center gap-2">
+                  <button
+                    @click="isEditModalOpen = false"
+                    type="button"
+                    class="px-3 py-1 text-xs font-medium text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    @click="saveEditNote"
+                    type="button"
+                    class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </transition>
+        </transition>
       </Teleport>
 
       <!-- Edit Labels Modal -->
@@ -3623,194 +5127,249 @@ onUnmounted(() => {
             @click.self="closeEditLabelsModal"
           >
             <div
-              :class="isDark ? 'bg-[#202124] border-[#3c4043] text-white' : 'bg-white border-slate-200 text-slate-900'"
+              :class="
+                isDark
+                  ? 'bg-[#202124] border-[#3c4043] text-white'
+                  : 'bg-white border-slate-200 text-slate-900'
+              "
               class="modal-card-animate w-full max-w-sm rounded-xl border p-4 space-y-3.5 max-h-[85vh] overflow-y-auto shadow-xl my-auto"
             >
-            <!-- Header -->
-            <div class="flex items-center justify-between pb-1">
-              <h3 class="text-sm font-semibold">Edit labels</h3>
-              <button
-                @click="closeEditLabelsModal"
-                type="button"
-                :class="isDark ? 'hover:bg-white/10 text-gray-400' : 'hover:bg-slate-100 text-slate-500'"
-                class="p-1 rounded transition cursor-pointer"
-                title="Close"
-              >
-                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                  <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-                </svg>
-              </button>
-            </div>
-
-            <!-- Create Label Row -->
-            <div>
-              <div
-                :class="isDark
-                  ? 'border-white/10 focus-within:border-amber-400 bg-black/20'
-                  : 'border-slate-300 focus-within:border-amber-500 bg-slate-50 focus-within:bg-white'"
-                class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border transition-all"
-              >
-                <input
-                  ref="newLabelInputRef"
-                  v-model="newLabelInput"
-                  @keydown.enter.prevent="createNewLabel"
-                  @input="newLabelError = ''"
-                  type="text"
-                  placeholder="Create new label"
-                  maxlength="30"
-                  :class="isDark ? 'text-white placeholder-gray-500' : 'text-slate-900 placeholder-slate-400'"
-                  class="w-full bg-transparent border-0 outline-none text-xs"
-                />
-
+              <!-- Header -->
+              <div class="flex items-center justify-between pb-1">
+                <h3 class="text-sm font-semibold">Edit labels</h3>
                 <button
-                  @click="createNewLabel"
+                  @click="closeEditLabelsModal"
                   type="button"
-                  :disabled="!newLabelInput.trim()"
-                  :class="newLabelInput.trim() ? 'text-amber-500 cursor-pointer' : 'text-gray-400/40 cursor-not-allowed'"
-                  class="p-1 rounded transition flex-shrink-0"
-                  title="Create label"
+                  :class="
+                    isDark
+                      ? 'hover:bg-white/10 text-gray-400'
+                      : 'hover:bg-slate-100 text-slate-500'
+                  "
+                  class="p-1 rounded transition cursor-pointer"
+                  title="Close"
                 >
-                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                    <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/>
+                  <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                    <path
+                      d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                    />
                   </svg>
                 </button>
               </div>
-              <p v-if="newLabelError" class="text-xs text-rose-500 mt-1 pl-1">
-                {{ newLabelError }}
-              </p>
-            </div>
 
-            <!-- Labels List -->
-            <div class="max-h-56 overflow-y-auto space-y-0.5 pr-1">
-              <div
-                v-if="availableFolders.length === 0"
-                :class="isDark ? 'text-gray-500' : 'text-slate-400'"
-                class="text-xs text-center py-4"
-              >
-                No custom labels yet.
+              <!-- Create Label Row -->
+              <div>
+                <div
+                  :class="
+                    isDark
+                      ? 'border-white/10 focus-within:border-amber-400 bg-black/20'
+                      : 'border-slate-300 focus-within:border-amber-500 bg-slate-50 focus-within:bg-white'
+                  "
+                  class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border transition-all"
+                >
+                  <input
+                    ref="newLabelInputRef"
+                    v-model="newLabelInput"
+                    @keydown.enter.prevent="createNewLabel"
+                    @input="newLabelError = ''"
+                    type="text"
+                    placeholder="Create new label"
+                    maxlength="30"
+                    :class="
+                      isDark
+                        ? 'text-white placeholder-gray-500'
+                        : 'text-slate-900 placeholder-slate-400'
+                    "
+                    class="w-full bg-transparent border-0 outline-none text-xs"
+                  />
+
+                  <button
+                    @click="createNewLabel"
+                    type="button"
+                    :disabled="!newLabelInput.trim()"
+                    :class="
+                      newLabelInput.trim()
+                        ? 'text-amber-500 cursor-pointer'
+                        : 'text-gray-400/40 cursor-not-allowed'
+                    "
+                    class="p-1 rounded transition flex-shrink-0"
+                    title="Create label"
+                  >
+                    <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                      <path
+                        d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+                <p v-if="newLabelError" class="text-xs text-rose-500 mt-1 pl-1">
+                  {{ newLabelError }}
+                </p>
               </div>
 
-              <div
-                v-for="folder in availableFolders"
-                :key="folder"
-                :class="isDark ? 'hover:bg-white/5' : 'hover:bg-slate-100'"
-                class="group flex items-center justify-between gap-2 px-2 py-1 rounded transition"
-              >
-                <template v-if="editingLabelOriginal !== folder">
-                  <div class="flex items-center gap-2 min-w-0 flex-1">
-                    <button
-                      @click="deleteFolderLabel(folder)"
-                      type="button"
-                      class="p-1 rounded hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition cursor-pointer flex-shrink-0"
-                      title="Delete label"
-                    >
-                      <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                      </svg>
-                    </button>
+              <!-- Labels List -->
+              <div class="max-h-56 overflow-y-auto space-y-0.5 pr-1">
+                <div
+                  v-if="availableFolders.length === 0"
+                  :class="isDark ? 'text-gray-500' : 'text-slate-400'"
+                  class="text-xs text-center py-4"
+                >
+                  No custom labels yet.
+                </div>
 
-                    <span
-                      @click="startRenameLabel(folder)"
-                      class="text-xs truncate cursor-pointer font-normal select-none"
-                      :title="folder"
-                    >
-                      {{ folder }}
-                    </span>
-                  </div>
+                <div
+                  v-for="folder in availableFolders"
+                  :key="folder"
+                  :class="isDark ? 'hover:bg-white/5' : 'hover:bg-slate-100'"
+                  class="group flex items-center justify-between gap-2 px-2 py-1 rounded transition"
+                >
+                  <template v-if="editingLabelOriginal !== folder">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                      <button
+                        @click="deleteFolderLabel(folder)"
+                        type="button"
+                        class="p-1 rounded hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition cursor-pointer flex-shrink-0"
+                        title="Delete label"
+                      >
+                        <svg
+                          class="w-3.5 h-3.5 fill-current"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"
+                          />
+                        </svg>
+                      </button>
 
-                  <div class="flex items-center gap-1 flex-shrink-0">
-                    <span
-                      :class="isDark ? 'text-gray-400' : 'text-slate-500'"
-                      class="text-[10px]"
-                    >
-                      {{ getFolderCount(folder) }}
-                    </span>
+                      <span
+                        @click="startRenameLabel(folder)"
+                        class="text-xs truncate cursor-pointer font-normal select-none"
+                        :title="folder"
+                      >
+                        {{ folder }}
+                      </span>
+                    </div>
 
-                    <button
-                      @click="startRenameLabel(folder)"
-                      type="button"
-                      :class="isDark ? 'text-gray-400 hover:text-white' : 'text-slate-400 hover:text-slate-800'"
-                      class="p-1 rounded transition opacity-60 group-hover:opacity-100 cursor-pointer"
-                      title="Rename label"
-                    >
-                      <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24">
-                        <path d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"/>
-                      </svg>
-                    </button>
-                  </div>
-                </template>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                      <span
+                        :class="isDark ? 'text-gray-400' : 'text-slate-500'"
+                        class="text-[10px]"
+                      >
+                        {{ getFolderCount(folder) }}
+                      </span>
 
-                <template v-else>
-                  <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <input
-                      ref="editingLabelInputRef"
-                      v-model="editingLabelText"
-                      @keydown.enter.prevent="saveRenameLabel(folder)"
-                      @keydown.esc="cancelRenameLabel"
-                      type="text"
-                      maxlength="30"
-                      :class="isDark ? 'bg-black/30 border-amber-400 text-white' : 'bg-white border-amber-500 text-slate-900'"
-                      class="w-full text-xs px-2 py-0.5 rounded border outline-none font-medium"
-                      autofocus
-                    />
-                  </div>
+                      <button
+                        @click="startRenameLabel(folder)"
+                        type="button"
+                        :class="
+                          isDark
+                            ? 'text-gray-400 hover:text-white'
+                            : 'text-slate-400 hover:text-slate-800'
+                        "
+                        class="p-1 rounded transition opacity-60 group-hover:opacity-100 cursor-pointer"
+                        title="Rename label"
+                      >
+                        <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24">
+                          <path
+                            d="M3 17.25V21h3.75L17.81 9.93l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75 1.84-1.84z"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                  </template>
 
-                  <div class="flex items-center gap-1 flex-shrink-0">
-                    <button
-                      @click="saveRenameLabel(folder)"
-                      type="button"
-                      class="p-1 rounded text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer"
-                      title="Save"
-                    >
-                      ✓
-                    </button>
-                    <button
-                      @click="cancelRenameLabel"
-                      type="button"
-                      :class="isDark ? 'text-gray-400' : 'text-slate-400'"
-                      class="p-1 rounded cursor-pointer"
-                      title="Cancel"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </template>
+                  <template v-else>
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                      <input
+                        ref="editingLabelInputRef"
+                        v-model="editingLabelText"
+                        @keydown.enter.prevent="saveRenameLabel(folder)"
+                        @keydown.esc="cancelRenameLabel"
+                        type="text"
+                        maxlength="30"
+                        :class="
+                          isDark
+                            ? 'bg-black/30 border-amber-400 text-white'
+                            : 'bg-white border-amber-500 text-slate-900'
+                        "
+                        class="w-full text-xs px-2 py-0.5 rounded border outline-none font-medium"
+                        autofocus
+                      />
+                    </div>
+
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        @click="saveRenameLabel(folder)"
+                        type="button"
+                        class="p-1 rounded text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer"
+                        title="Save"
+                      >
+                        ✓
+                      </button>
+                      <button
+                        @click="cancelRenameLabel"
+                        type="button"
+                        :class="isDark ? 'text-gray-400' : 'text-slate-400'"
+                        class="p-1 rounded cursor-pointer"
+                        title="Cancel"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </template>
+                </div>
               </div>
-            </div>
 
-            <!-- Footer -->
-            <div :class="isDark ? 'border-white/10' : 'border-slate-200'" class="flex items-center justify-end pt-2.5 border-t">
-              <button
-                @click="closeEditLabelsModal"
-                type="button"
-                :class="isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-slate-100 text-slate-800'"
-                class="px-3 py-1 text-xs font-semibold rounded transition cursor-pointer"
+              <!-- Footer -->
+              <div
+                :class="isDark ? 'border-white/10' : 'border-slate-200'"
+                class="flex items-center justify-end pt-2.5 border-t"
               >
-                Done
-              </button>
+                <button
+                  @click="closeEditLabelsModal"
+                  type="button"
+                  :class="
+                    isDark
+                      ? 'hover:bg-white/10 text-gray-200'
+                      : 'hover:bg-slate-100 text-slate-800'
+                  "
+                  class="px-3 py-1 text-xs font-semibold rounded transition cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </transition>
+        </transition>
       </Teleport>
     </div>
 
     <!-- Unauthenticated View -->
-    <div v-else class="flex-1 flex flex-col items-center justify-center p-4 py-8 min-h-[90vh] relative select-none">
+    <div
+      v-else
+      class="flex-1 flex flex-col items-center justify-center p-4 py-8 min-h-[90vh] relative select-none"
+    >
       <!-- Dark/Light theme toggle on top right -->
       <div class="absolute top-4 right-4">
         <button
           @click="toggleDarkMode"
           type="button"
-          :class="isDark ? 'hover:bg-[#303134] text-[#9aa0a6]' : 'hover:bg-gray-100 text-[#5f6368]'"
+          :class="
+            isDark
+              ? 'hover:bg-[#303134] text-[#9aa0a6]'
+              : 'hover:bg-gray-100 text-[#5f6368]'
+          "
           class="h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer border border-transparent hover:border-[#dadce0] dark:hover:border-[#3c4043]"
           :title="isDark ? 'Switch to Light theme' : 'Switch to Dark theme'"
         >
           <svg v-if="!isDark" class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-            <path d="M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+            <path
+              d="M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"
+            />
           </svg>
           <svg v-else class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-            <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"/>
+            <path
+              d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"
+            />
           </svg>
         </button>
       </div>
@@ -3830,12 +5389,32 @@ onUnmounted(() => {
       />
 
       <!-- Google Minimalist Footer -->
-      <footer class="mt-6 text-xs text-[#5f6368] dark:text-[#9aa0a6] flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+      <footer
+        class="mt-6 text-xs text-[#5f6368] dark:text-[#9aa0a6] flex flex-wrap items-center justify-center gap-x-5 gap-y-2"
+      >
         <span>bk Keep • bookmarks</span>
         <span>•</span>
-        <a href="https://support.google.com/keep" target="_blank" rel="noopener" class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]">Help</a>
-        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]">Privacy</a>
-        <a href="https://policies.google.com/terms" target="_blank" rel="noopener" class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]">Terms</a>
+        <a
+          href="https://support.google.com/keep"
+          target="_blank"
+          rel="noopener"
+          class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]"
+          >Help</a
+        >
+        <a
+          href="https://policies.google.com/privacy"
+          target="_blank"
+          rel="noopener"
+          class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]"
+          >Privacy</a
+        >
+        <a
+          href="https://policies.google.com/terms"
+          target="_blank"
+          rel="noopener"
+          class="hover:underline hover:text-[#202124] dark:hover:text-[#e8eaed]"
+          >Terms</a
+        >
       </footer>
     </div>
   </div>
@@ -3843,6 +5422,12 @@ onUnmounted(() => {
 
 <style scoped>
 .font-google {
-  font-family: 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    "Roboto",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
 }
 </style>
