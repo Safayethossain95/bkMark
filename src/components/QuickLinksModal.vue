@@ -398,8 +398,8 @@ async function handleUrlBlur() {
     } catch (e) {}
   }
 
-  // Auto-fetch icon if not set
-  if (!formIcon.value) {
+  // Auto-fetch icon only when adding a new entry
+  if (!editingId.value && !formIcon.value) {
     await fetchIconNow();
   }
 }
@@ -452,8 +452,8 @@ function onItemIconError(e, item) {
 async function submitForm() {
   if (!formUrl.value.trim()) return;
 
-  // If icon is still missing, attempt to fetch it
-  if (!formIcon.value) {
+  // Auto-fetch icon only when adding a new entry
+  if (!editingId.value && !formIcon.value) {
     await fetchIconNow();
   }
 

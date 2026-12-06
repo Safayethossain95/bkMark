@@ -195,18 +195,13 @@ export function useQuickLinks() {
     }
 
     const existing = quickLinks.value[index];
-    let finalIcon = icon !== undefined ? icon : existing.icon;
-
-    // If URL changed and icon was not explicitly provided, re-fetch and cache
-    if (formattedUrl !== existing.url && (!icon || icon === existing.icon)) {
-      finalIcon = await fetchAndCacheIcon(formattedUrl);
-    }
+    const finalIcon = icon || existing.icon;
 
     quickLinks.value[index] = {
       ...existing,
       title: (title || '').trim() || existing.title,
       url: formattedUrl || existing.url,
-      icon: finalIcon || existing.icon,
+      icon: finalIcon,
     };
     saveQuickLinks();
   }
