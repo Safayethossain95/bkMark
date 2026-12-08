@@ -300,7 +300,7 @@
                     ✏️
                   </button>
                   <button
-                    @click="deleteQuickLink(item.id)"
+                    @click="handleDeleteQuickLink(item.id)"
                     type="button"
                     :class="isDark ? 'text-gray-400 hover:text-red-400 hover:bg-red-500/10' : 'text-slate-400 hover:text-red-600 hover:bg-red-50'"
                     class="p-1.5 rounded-lg transition cursor-pointer text-xs"
@@ -342,6 +342,8 @@ defineProps({
     default: false,
   },
 });
+
+const emit = defineEmits(['toast']);
 
 const {
   quickLinks,
@@ -425,9 +427,36 @@ function handleFileUpload(e) {
 
   const reader = new FileReader();
   reader.onload = (evt) => {
-    if (evt.target?.result) {
-      formIcon.value = evt.target.result;
+    const dataUrl = evt.target?.result;
+    if (!dataUrl || typeof dataUrl !== 'string') return;
+
+    // Keep small SVGs as-is; resize raster images to 96x96 PNG so they always fit within Firestore's 1MB doc limit
+    if (file.type === 'image/svg+xml') {
+      formIcon.value = dataUrl;
+      return;
     }
+
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSize = 96;
+        const scale = Math.min(1, maxSize / Math.max(img.width || maxSize, img.height || maxSize));
+        const targetW = Math.max(1, Math.round((img.width || maxSize) * scale));
+        const targetH = Math.max(1, Math.round((img.height || maxSize) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        formIcon.value = canvas.toDataURL('image/png');
+      } catch (err) {
+        formIcon.value = dataUrl;
+      }
+    };
+    img.onerror = () => {
+      formIcon.value = dataUrl;
+    };
+    img.src = dataUrl;
   };
   reader.readAsDataURL(file);
 }
@@ -463,21 +492,29 @@ async function submitForm() {
       url: formUrl.value,
       icon: formIcon.value,
     });
+    emit('toast', 'Quick link updated');
   } else {
     await addQuickLink({
       title: formTitle.value,
       url: formUrl.value,
       icon: formIcon.value,
     });
+    emit('toast', 'Quick link added');
   }
 
   cancelEditing();
+}
+
+function handleDeleteQuickLink(id) {
+  deleteQuickLink(id);
+  emit('toast', 'Quick link deleted');
 }
 
 function handleReset() {
   if (confirm('Restore the default 7 quick links (Gmail, YouTube, GitHub, Gemini, Facebook, Keep, Sheets)?')) {
     resetQuickLinks();
     cancelEditing();
+    emit('toast', 'Restored default quick links');
   }
 }
 </script>

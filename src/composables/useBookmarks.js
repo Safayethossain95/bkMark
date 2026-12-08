@@ -11,6 +11,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -27,6 +28,7 @@ import { auth, db } from "../firebase";
 // In-Memory Shared State (Singleton across routes)
 const bookmarks = ref([]);
 const bookmarksLoading = ref(true);
+const customLabels = ref([]);
 const searchQuery = ref("");
 const folderName = ref("");
 const urlName = ref("");
@@ -318,64 +320,161 @@ export function useBookmarks() {
     return null;
   }
 
+  const saveBookmarksCache = (uid, items) => {
+    if (!uid || !Array.isArray(items)) return;
+    try {
+      localStorage.setItem(`bkmark_cache_${uid}`, JSON.stringify(items));
+    } catch (e) {}
+  };
+
+  const sortBookmarksList = (items, uid) => {
+    let localOrder = null;
+    try {
+      const cached = localStorage.getItem(`bkmark_order_${uid}`);
+      if (cached) localOrder = JSON.parse(cached);
+    } catch (e) {}
+
+    return [...items].sort((a, b) => {
+      if (localOrder && Array.isArray(localOrder)) {
+        const idxA = localOrder.indexOf(a.id);
+        const idxB = localOrder.indexOf(b.id);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+      }
+
+      const orderA = a.order ?? a.sortOrder;
+      const orderB = b.order ?? b.sortOrder;
+      if (orderA !== undefined && orderB !== undefined) {
+        return orderA - orderB;
+      }
+      if (orderA !== undefined) return -1;
+      if (orderB !== undefined) return 1;
+
+      const timeA = a.createdAt?.seconds
+        ? a.createdAt.seconds * 1000
+        : a.createdAt
+        ? new Date(a.createdAt).getTime()
+        : 0;
+      const timeB = b.createdAt?.seconds
+        ? b.createdAt.seconds * 1000
+        : b.createdAt
+        ? new Date(b.createdAt).getTime()
+        : 0;
+      return timeB - timeA;
+    });
+  };
+
   const loadBookmarks = async (uid) => {
     if (!uid) {
       bookmarksLoading.value = false;
       return;
     }
-    bookmarksLoading.value = true;
+
+    // 1. Instant hydration from localStorage cache (0ms startup)
+    let hasCachedBookmarks = false;
+    try {
+      const cachedRaw = localStorage.getItem(`bkmark_cache_${uid}`);
+      if (cachedRaw) {
+        const cachedItems = JSON.parse(cachedRaw);
+        if (Array.isArray(cachedItems) && cachedItems.length > 0) {
+          bookmarks.value = sortBookmarksList(cachedItems, uid);
+          bookmarksLoading.value = false;
+          hasCachedBookmarks = true;
+        }
+      }
+    } catch (e) {}
+
+    if (!hasCachedBookmarks) {
+      bookmarksLoading.value = true;
+    }
+
+    // 2. Refresh from Firestore in background (or foreground if no cache yet)
     try {
       const q = query(collection(db, "bookmarks"), where("userId", "==", uid));
       const querySnapshot = await getDocs(q);
-
-      let localOrder = null;
-      try {
-        const cached = localStorage.getItem(`bkmark_order_${uid}`);
-        if (cached) localOrder = JSON.parse(cached);
-      } catch (e) {}
 
       const items = querySnapshot.docs.map((doc) => ({
         id: doc.id,
         ...doc.data(),
       }));
 
-      // Sort items by custom order, fallback to createdAt desc
-      items.sort((a, b) => {
-        if (localOrder && Array.isArray(localOrder)) {
-          const idxA = localOrder.indexOf(a.id);
-          const idxB = localOrder.indexOf(b.id);
-          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-          if (idxA !== -1) return -1;
-          if (idxB !== -1) return 1;
-        }
-
-        const orderA = a.order ?? a.sortOrder;
-        const orderB = b.order ?? b.sortOrder;
-        if (orderA !== undefined && orderB !== undefined) {
-          return orderA - orderB;
-        }
-        if (orderA !== undefined) return -1;
-        if (orderB !== undefined) return 1;
-
-        const timeA = a.createdAt?.seconds
-          ? a.createdAt.seconds * 1000
-          : a.createdAt
-          ? new Date(a.createdAt).getTime()
-          : 0;
-        const timeB = b.createdAt?.seconds
-          ? b.createdAt.seconds * 1000
-          : b.createdAt
-          ? new Date(b.createdAt).getTime()
-          : 0;
-        return timeB - timeA;
-      });
-
-      bookmarks.value = items;
+      const sorted = sortBookmarksList(items, uid);
+      bookmarks.value = sorted;
+      saveBookmarksCache(uid, sorted);
     } catch (error) {
       console.error("Error loading bookmarks:", error);
     } finally {
       bookmarksLoading.value = false;
     }
+  };
+
+  const loadCustomLabels = async (uid) => {
+    const targetUid = uid || userId.value || auth.currentUser?.uid;
+    const key = `bkmark_custom_labels_${targetUid || "guest"}`;
+
+    let localList = [];
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          localList = parsed.map((f) => (f || "").trim()).filter(Boolean);
+        }
+      }
+    } catch (e) {}
+
+    if (localList.length > 0) {
+      customLabels.value = localList;
+    }
+
+    if (!targetUid) return;
+
+    try {
+      const userSnap = await getDoc(doc(db, "users", targetUid));
+      if (userSnap.exists()) {
+        const data = userSnap.data() || {};
+        const dbLabels = Array.isArray(data.customFolders)
+          ? data.customFolders.map((f) => (f || "").trim()).filter(Boolean)
+          : [];
+
+        const merged = Array.from(new Set([...dbLabels, ...localList]));
+        customLabels.value = merged;
+        try {
+          localStorage.setItem(key, JSON.stringify(merged));
+        } catch (e) {}
+      }
+    } catch (err) {
+      console.warn("Failed to load custom labels from Firestore:", err);
+    }
+  };
+
+  const saveCustomLabels = async (labels, uid) => {
+    const targetUid = uid || userId.value || auth.currentUser?.uid;
+    const cleanLabels = Array.from(
+      new Set(
+        (Array.isArray(labels) ? labels : customLabels.value)
+          .map((f) => (f || "").trim())
+          .filter((f) => f && f.toLowerCase() !== "general")
+      )
+    );
+
+    customLabels.value = cleanLabels;
+
+    const key = `bkmark_custom_labels_${targetUid || "guest"}`;
+    try {
+      localStorage.setItem(key, JSON.stringify(cleanLabels));
+    } catch (e) {}
+
+    if (!targetUid) return;
+
+    setDoc(
+      doc(db, "users", targetUid),
+      { customFolders: cleanLabels },
+      { merge: true }
+    ).catch((err) => {
+      console.error("Failed to save custom labels to Firestore:", err);
+    });
   };
 
   const saveBookmarksOrder = async (newList) => {
@@ -749,46 +848,52 @@ export function useBookmarks() {
       return;
     }
 
-    try {
-      const docRef = doc(db, "bookmarks", targetId);
-      const updateData = {
-        userId: userId.value,
+    const uid = userId.value || auth.currentUser?.uid;
+    if (!uid) throw new Error("Not authenticated");
+
+    const docRef = doc(db, "bookmarks", targetId);
+    const updateData = {
+      userId: uid,
+      folderName: fVal || "General",
+      name: uVal,
+      link: lVal,
+      updatedAt: new Date(),
+    };
+    if (payload?.notes !== undefined) updateData.notes = payload.notes;
+    if (payload?.color !== undefined) updateData.color = payload.color;
+    if (payload?.pinned !== undefined) updateData.pinned = payload.pinned;
+
+    // Optimistic UI update so saving feels instant even on slow connections
+    const index = bookmarks.value.findIndex((b) => String(b.id) === String(targetId));
+    const previousBookmark = index !== -1 ? { ...bookmarks.value[index] } : null;
+    if (index !== -1) {
+      bookmarks.value[index] = {
+        ...bookmarks.value[index],
+        ...payload,
+        id: targetId,
         folderName: fVal || "General",
         name: uVal,
         link: lVal,
-        updatedAt: new Date(),
       };
-      if (payload?.notes !== undefined) updateData.notes = payload.notes;
-      if (payload?.color !== undefined) updateData.color = payload.color;
-      if (payload?.pinned !== undefined) updateData.pinned = payload.pinned;
-
-      await updateDoc(docRef, updateData);
-
-      const index = bookmarks.value.findIndex((b) => String(b.id) === String(targetId));
-      if (index !== -1) {
-        bookmarks.value[index] = {
-          ...bookmarks.value[index],
-          ...payload,
-          id: targetId,
-          folderName: fVal || "General",
-          name: uVal,
-          link: lVal,
-        };
-      }
-      if (editingId.value === targetId) {
-        editingId.value = null;
-        clearForm();
-        formOpen.value = false;
-      }
-    } catch (error) {
-      console.error("Error updating bookmark:", error);
-      alert("Error updating bookmark. Please try again.");
-      throw error;
+      saveBookmarksCache(uid, bookmarks.value);
     }
+    if (editingId.value === targetId) {
+      editingId.value = null;
+      clearForm();
+      formOpen.value = false;
+    }
+
+    updateDoc(docRef, updateData).catch((error) => {
+      console.error("Error updating bookmark:", error);
+      if (index !== -1 && previousBookmark) {
+        bookmarks.value[index] = previousBookmark;
+      }
+      alert("Error updating bookmark. Please try again.");
+    });
   };
 
   const addBookmark = async (customPayload) => {
-    const targetId = customPayload?.id || editingId.value;
+    const targetId = customPayload ? customPayload.id : editingId.value;
     if (targetId) {
       return await updateBookmark(targetId, customPayload);
     }
@@ -802,45 +907,46 @@ export function useBookmarks() {
       return;
     }
 
+    const uid = userId.value || auth.currentUser?.uid;
+    if (!uid) throw new Error("Not authenticated");
+
+    const newDocRef = doc(collection(db, "bookmarks"));
+    const newDocData = {
+      userId: uid,
+      folderName: fVal,
+      name: uVal,
+      link: lVal,
+      order: 0,
+      createdAt: new Date(),
+    };
+    if (customPayload?.notes !== undefined) newDocData.notes = customPayload.notes;
+    if (customPayload?.color !== undefined) newDocData.color = customPayload.color;
+    if (customPayload?.pinned !== undefined) newDocData.pinned = customPayload.pinned;
+
+    // Optimistic UI update so saving is instant
+    bookmarks.value.unshift({
+      id: newDocRef.id,
+      ...newDocData,
+    });
+
+    // Re-index orders
+    bookmarks.value.forEach((b, idx) => {
+      b.order = idx;
+    });
     try {
-      const newDocData = {
-        userId: userId.value,
-        folderName: fVal,
-        name: uVal,
-        link: lVal,
-        order: 0,
-        createdAt: new Date(),
-      };
-      if (customPayload?.notes !== undefined) newDocData.notes = customPayload.notes;
-      if (customPayload?.color !== undefined) newDocData.color = customPayload.color;
-      if (customPayload?.pinned !== undefined) newDocData.pinned = customPayload.pinned;
+      const idList = bookmarks.value.map((b) => b.id);
+      localStorage.setItem(`bkmark_order_${uid}`, JSON.stringify(idList));
+      saveBookmarksCache(uid, bookmarks.value);
+    } catch (e) {}
 
-      const docRef = await addDoc(collection(db, "bookmarks"), newDocData);
+    clearForm();
+    formOpen.value = false;
 
-      bookmarks.value.unshift({
-        id: docRef.id,
-        ...newDocData,
-      });
-
-      // Re-index orders
-      bookmarks.value.forEach((b, idx) => {
-        b.order = idx;
-      });
-      try {
-        const uid = userId.value;
-        if (uid) {
-          const idList = bookmarks.value.map((b) => b.id);
-          localStorage.setItem(`bkmark_order_${uid}`, JSON.stringify(idList));
-        }
-      } catch (e) {}
-
-      clearForm();
-      formOpen.value = false;
-    } catch (error) {
+    setDoc(newDocRef, newDocData).catch((error) => {
       console.error("Error saving bookmark:", error);
+      bookmarks.value = bookmarks.value.filter((b) => b.id !== newDocRef.id);
       alert("Error saving bookmark. Please try again.");
-      throw error;
-    }
+    });
   };
 
   const editBookmark = (bookmark) => {
@@ -854,13 +960,16 @@ export function useBookmarks() {
 
   const deleteBookmark = async (id) => {
     if (confirm("Are you sure you want to delete this bookmark?")) {
-      try {
-        await deleteDoc(doc(db, "bookmarks", id));
-        bookmarks.value = bookmarks.value.filter((b) => b.id !== id);
-      } catch (error) {
+      const previous = [...bookmarks.value];
+      bookmarks.value = bookmarks.value.filter((b) => b.id !== id);
+      const uid = userId.value || auth.currentUser?.uid;
+      saveBookmarksCache(uid, bookmarks.value);
+      deleteDoc(doc(db, "bookmarks", id)).catch((error) => {
         console.error("Error deleting bookmark:", error);
+        bookmarks.value = previous;
+        saveBookmarksCache(uid, bookmarks.value);
         alert("Error deleting bookmark. Please try again.");
-      }
+      });
     }
   };
 
@@ -1234,21 +1343,25 @@ export function useBookmarks() {
     isAuthInitialized = true;
 
     onAuthStateChanged(auth, async (user) => {
-      loadPublicBookmarks();
       if (user) {
         authUser.value = user;
         userId.value = user.uid;
         authLoading.value = false;
-        await Promise.all([
-          loadBookmarks(user.uid),
-          backfillIncomingSharedBookmarks(user.uid),
-          loadFriends(user.uid),
-          loadFriendRequests(user.uid),
-        ]);
+        loadBookmarks(user.uid);
+        loadCustomLabels(user.uid);
+        // Defer secondary queries so primary bookmarks render immediately
+        setTimeout(() => {
+          loadPublicBookmarks();
+          backfillIncomingSharedBookmarks(user.uid);
+          loadFriends(user.uid);
+          loadFriendRequests(user.uid);
+        }, 150);
       } else {
+        loadPublicBookmarks();
         authUser.value = null;
         userId.value = null;
         bookmarks.value = [];
+        customLabels.value = [];
         friends.value = [];
         friendRequests.value = [];
         accountModalOpen.value = false;
@@ -1338,5 +1451,8 @@ export function useBookmarks() {
     faviconUrl,
     getDomain,
     saveBookmarksOrder,
+    customLabels,
+    loadCustomLabels,
+    saveCustomLabels,
   };
 }

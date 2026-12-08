@@ -64,11 +64,19 @@ const {
   deleteComment,
   toggleLike,
   saveBookmarksOrder,
+  customLabels,
+  loadBookmarks,
+  loadCustomLabels,
+  saveCustomLabels,
 } = useBookmarks();
 
 // Quick Links State & Helpers
-const { quickLinks, openQuickLinksModal, isQuickLinksModalOpen } =
-  useQuickLinks();
+const {
+  quickLinks,
+  openQuickLinksModal,
+  isQuickLinksModalOpen,
+  loadQuickLinksFromDb,
+} = useQuickLinks();
 
 function onQuickLinkIconError(e, item) {
   try {
@@ -576,6 +584,11 @@ async function togglePin(bookmark, event) {
   }
 }
 
+async function handleDeleteBookmark(id) {
+  await deleteBookmark(id);
+  showToast("Bookmark deleted");
+}
+
 // Change card color directly
 async function changeCardColor(bookmark, colorHex) {
   activeColorPickerCardId.value = null;
@@ -584,6 +597,7 @@ async function changeCardColor(bookmark, colorHex) {
       ...bookmark,
       color: colorHex,
     });
+    showToast("Color updated");
   } catch (err) {
     showToast("Failed to update note color");
   }
@@ -644,31 +658,41 @@ function handleEditLinkInput() {
   }
 }
 
+const isSavingBookmark = ref(false);
+
 async function saveEditNote() {
+  if (isSavingBookmark.value) return;
+
   let formattedLink = editLink.value.trim();
   if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
     formattedLink = `https://${formattedLink}`;
   }
 
-  const fallbackTitle = formattedLink
-    ? getDomain(formattedLink)
-    : "Untitled Bookmark";
+  const fallbackTitle =
+    (formattedLink && getDomain(formattedLink)) ||
+    formattedLink ||
+    "Untitled Bookmark";
 
   if (editingBookmark.value) {
     const payload = {
       name: editTitle.value.trim() || fallbackTitle,
       link: formattedLink || "https://google.com",
-      folderName: editFolder.value.trim() || "General",
-      notes: editNotes.value.trim(),
-      color: editColor.value,
-      pinned: editPinned.value,
+      folderName: (editFolder.value || "").trim() || "General",
+      notes: (editNotes.value || "").trim(),
+      color: editColor.value || "#ffffff",
+      pinned: Boolean(editPinned.value),
     };
 
+    isSavingBookmark.value = true;
     try {
       await updateBookmark(editingBookmark.value.id, payload);
       showToast(`Updated "${payload.name}"`);
+      isEditModalOpen.value = false;
+      editingBookmark.value = null;
     } catch (err) {
       showToast("Failed to update bookmark");
+    } finally {
+      isSavingBookmark.value = false;
     }
   } else {
     if (!editTitle.value.trim() && !formattedLink) {
@@ -679,22 +703,24 @@ async function saveEditNote() {
     const payload = {
       name: editTitle.value.trim() || fallbackTitle,
       link: formattedLink || "https://google.com",
-      folderName: editFolder.value.trim() || "General",
-      notes: editNotes.value.trim(),
-      color: editColor.value,
-      pinned: editPinned.value,
+      folderName: (editFolder.value || "").trim() || "General",
+      notes: (editNotes.value || "").trim(),
+      color: editColor.value || "#ffffff",
+      pinned: Boolean(editPinned.value),
     };
 
+    isSavingBookmark.value = true;
     try {
       await addBookmark(payload);
       showToast(`Saved "${payload.name}"`);
+      isEditModalOpen.value = false;
+      editingBookmark.value = null;
     } catch (err) {
       showToast("Failed to save bookmark");
+    } finally {
+      isSavingBookmark.value = false;
     }
   }
-
-  isEditModalOpen.value = false;
-  editingBookmark.value = null;
 }
 
 function handlePublishFromEditModal() {
@@ -1112,28 +1138,6 @@ function handleKeydown(e) {
 }
 
 // Custom Labels / Folders
-const customLabels = ref([]);
-
-function loadCustomLabels() {
-  try {
-    const key = `bkmark_custom_labels_${authUser.value?.uid || "guest"}`;
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        customLabels.value = parsed.filter(Boolean);
-      }
-    }
-  } catch (e) {}
-}
-
-function saveCustomLabels() {
-  try {
-    const key = `bkmark_custom_labels_${authUser.value?.uid || "guest"}`;
-    localStorage.setItem(key, JSON.stringify(customLabels.value));
-  } catch (e) {}
-}
-
 const availableFolders = computed(() => {
   const set = new Set();
   bookmarks.value.forEach((b) => {
@@ -1175,7 +1179,7 @@ function closeEditLabelsModal() {
   cancelRenameLabel();
 }
 
-function createNewLabel() {
+async function createNewLabel() {
   const name = newLabelInput.value.trim();
   if (!name) return;
 
@@ -1192,13 +1196,19 @@ function createNewLabel() {
     return;
   }
 
-  customLabels.value.push(name);
-  saveCustomLabels();
-  showToast(`Created label "${name}"`);
+  const nextLabels = [...customLabels.value, name];
+  try {
+    await saveCustomLabels(nextLabels, authUser.value?.uid);
+    showToast(`Created label "${name}"`);
+  } catch (err) {
+    showToast("Failed to save label to database");
+    return;
+  }
 
-  if (labelTargetContext.value === "create") {
-    newFolder.value = name;
-  } else if (labelTargetContext.value === "edit") {
+  if (
+    labelTargetContext.value === "create" ||
+    labelTargetContext.value === "edit"
+  ) {
     editFolder.value = name;
   }
 
@@ -1240,12 +1250,17 @@ async function saveRenameLabel(oldName) {
   }
 
   const idx = customLabels.value.findIndex((f) => f === oldName);
+  const nextLabels = [...customLabels.value];
   if (idx !== -1) {
-    customLabels.value[idx] = newName;
+    nextLabels[idx] = newName;
   } else {
-    customLabels.value.push(newName);
+    nextLabels.push(newName);
   }
-  saveCustomLabels();
+  try {
+    await saveCustomLabels(nextLabels, authUser.value?.uid);
+  } catch (e) {
+    showToast("Failed to save label to database");
+  }
 
   const affected = bookmarks.value.filter(
     (b) => (b.folderName || "General") === oldName,
@@ -1259,9 +1274,6 @@ async function saveRenameLabel(oldName) {
   if (selectedFolderFilter.value === oldName) {
     selectedFolderFilter.value = newName;
   }
-  if (newFolder.value === oldName) {
-    newFolder.value = newName;
-  }
   if (editFolder.value === oldName) {
     editFolder.value = newName;
   }
@@ -1271,8 +1283,12 @@ async function saveRenameLabel(oldName) {
 }
 
 async function deleteFolderLabel(folder) {
-  customLabels.value = customLabels.value.filter((f) => f !== folder);
-  saveCustomLabels();
+  const nextLabels = customLabels.value.filter((f) => f !== folder);
+  try {
+    await saveCustomLabels(nextLabels, authUser.value?.uid);
+  } catch (e) {
+    showToast("Failed to update labels in database");
+  }
 
   const affected = bookmarks.value.filter(
     (b) => (b.folderName || "General") === folder,
@@ -1285,9 +1301,6 @@ async function deleteFolderLabel(folder) {
 
   if (selectedFolderFilter.value === folder) {
     selectedFolderFilter.value = "ALL";
-  }
-  if (newFolder.value === folder) {
-    newFolder.value = "General";
   }
   if (editFolder.value === folder) {
     editFolder.value = "General";
@@ -1305,7 +1318,10 @@ watch(isDark, () => {
 });
 
 watch(authUser, async (user) => {
-  loadCustomLabels();
+  loadCustomLabels(user?.uid);
+  if (user?.uid) {
+    loadQuickLinksFromDb(user.uid);
+  }
   if (
     user &&
     typeof window !== "undefined" &&
@@ -1354,10 +1370,10 @@ onMounted(() => {
     const incomingFolder =
       urlParams.get("add_folder") || urlParams.get("folder");
     if (incomingUrl) {
-      newLink.value = incomingUrl;
-      if (incomingTitle) newTitle.value = incomingTitle;
-      if (incomingFolder) newFolder.value = incomingFolder;
-      expandNoteCreator();
+      openAddBookmarkModal();
+      editLink.value = incomingUrl;
+      if (incomingTitle) editTitle.value = incomingTitle;
+      if (incomingFolder) editFolder.value = incomingFolder;
       showToast("Adding bookmark from extension...");
       const cleanUrl = window.location.origin + window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
@@ -1404,23 +1420,21 @@ onUnmounted(() => {
       'min-h-screen font-google flex flex-col transition-colors duration-150 selection:bg-[#feefc0] selection:text-[#202124]',
     ]"
   >
-    <!-- Toast Notification Float -->
-    <transition
-      enter-active-class="transition duration-150 ease-out"
-      enter-from-class="opacity-0 translate-y-2"
-      enter-to-class="opacity-100 translate-y-0"
-      leave-active-class="transition duration-100 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0 translate-y-1"
-    >
-      <div
-        v-if="toastMessage"
-        class="fixed bottom-6 left-6 z-[200] flex items-center gap-2 rounded-lg bg-[#323232] text-white px-3.5 py-2.5 text-xs font-medium border border-white/10"
-      >
-        <span class="text-amber-400 text-xs">●</span>
-        <span>{{ toastMessage }}</span>
-      </div>
-    </transition>
+    <!-- iOS-Style Pill Toast Notification (25px height, above all modals) -->
+    <Teleport to="body">
+      <transition name="ios-pill-toast">
+        <div
+          v-if="toastMessage"
+          class="fixed top-3.5 left-1/2 -translate-x-1/2 z-[99999] h-[25px] inline-flex items-center gap-1.5 rounded-full bg-black/85 dark:bg-[#1c1c1e]/95 backdrop-blur-md text-white px-3 text-[11px] font-medium leading-none tracking-tight border border-white/15 shadow-lg shadow-black/25 pointer-events-none select-none max-w-[85vw]"
+          style="height: 25px;"
+        >
+          <svg class="w-3 h-3 text-emerald-400 flex-shrink-0 fill-current" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
+          </svg>
+          <span class="truncate">{{ toastMessage }}</span>
+        </div>
+      </transition>
+    </Teleport>
 
     <!-- Account & Sharing Modal -->
     <AccountModal
@@ -1450,7 +1464,7 @@ onUnmounted(() => {
     />
 
     <!-- Quick Links Customization Modal -->
-    <QuickLinksModal :is-dark="isDark" />
+    <QuickLinksModal :is-dark="isDark" @toast="showToast" />
 
     <!-- Initial Loading State -->
     <div
@@ -1652,8 +1666,8 @@ onUnmounted(() => {
             <!-- Refresh Button -->
             <button
               @click="
-                bookmarksLoading = true;
-                initAuth();
+                loadBookmarks(userId);
+                loadCustomLabels(userId);
                 showToast('Refreshed');
               "
               type="button"
@@ -3356,7 +3370,7 @@ onUnmounted(() => {
 
                       <!-- Delete from shared list -->
                       <button
-                        @click="deleteBookmark(bookmark.id)"
+                        @click="handleDeleteBookmark(bookmark.id)"
                         type="button"
                         :class="
                           isDark
@@ -4325,7 +4339,7 @@ onUnmounted(() => {
 
                       <!-- Delete Action -->
                       <button
-                        @click.stop="deleteBookmark(bookmark.id)"
+                        @click.stop="handleDeleteBookmark(bookmark.id)"
                         type="button"
                         class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
                         title="Delete bookmark"
@@ -4792,7 +4806,7 @@ onUnmounted(() => {
 
                       <!-- Delete Action -->
                       <button
-                        @click.stop="deleteBookmark(bookmark.id)"
+                        @click.stop="handleDeleteBookmark(bookmark.id)"
                         type="button"
                         class="p-1.5 rounded hover:bg-red-500/10 text-red-500 transition cursor-pointer"
                         title="Delete bookmark"
@@ -5106,10 +5120,12 @@ onUnmounted(() => {
                   </button>
                   <button
                     @click="saveEditNote"
+                    :disabled="isSavingBookmark"
                     type="button"
-                    class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-950 font-semibold text-xs transition cursor-pointer"
+                    :class="isSavingBookmark ? 'opacity-60 cursor-not-allowed' : 'hover:bg-amber-500 cursor-pointer'"
+                    class="px-4 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-semibold text-xs transition"
                   >
-                    Save
+                    {{ isSavingBookmark ? 'Saving...' : 'Save' }}
                   </button>
                 </div>
               </div>
@@ -5429,5 +5445,33 @@ onUnmounted(() => {
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+}
+
+.ios-pill-toast-enter-active {
+  transition:
+    opacity 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ios-pill-toast-leave-active {
+  transition:
+    opacity 180ms cubic-bezier(0.4, 0, 1, 1),
+    transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.ios-pill-toast-enter-from {
+  opacity: 0;
+  transform: translate(-50%, -14px) scale(0.86);
+}
+
+.ios-pill-toast-enter-to,
+.ios-pill-toast-leave-from {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.ios-pill-toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.9);
 }
 </style>
