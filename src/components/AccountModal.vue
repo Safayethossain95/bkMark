@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { db } from "../firebase";
 
 const props = defineProps({
   open: Boolean,
@@ -37,6 +39,7 @@ const emit = defineEmits([
   "approve-request",
   "delete-request",
   "share-bookmark",
+  "publish-public",
 ]);
 
 const activeTab = ref("share");
@@ -44,6 +47,66 @@ const bookmarkSearch = ref("");
 const isBookmarkPickerOpen = ref(false);
 const linkCopied = ref(false);
 const avatarLoadFailed = ref(false);
+const shareMode = ref("friend"); // 'friend' | 'public'
+const publicShareMessage = ref("");
+
+const SUPER_ADMIN_EMAIL = "safayet.hossain95@gmail.com";
+const isSuperAdmin = computed(() => {
+  return (props.authUser?.email || "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+});
+
+const loginLogs = ref([]);
+const loginLogsLoading = ref(false);
+const loginLogsError = ref("");
+
+async function loadLoginLogs() {
+  if (!isSuperAdmin.value) return;
+  loginLogsLoading.value = true;
+  loginLogsError.value = "";
+  try {
+    let snap;
+    try {
+      const q = query(
+        collection(db, "loginLogs"),
+        orderBy("timestamp", "desc"),
+        limit(100)
+      );
+      snap = await getDocs(q);
+    } catch (orderErr) {
+      const fallbackQ = query(collection(db, "loginLogs"), limit(100));
+      snap = await getDocs(fallbackQ);
+    }
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    items.sort((a, b) => {
+      const tA = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.timestamp || 0).getTime();
+      const tB = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.timestamp || 0).getTime();
+      return tB - tA;
+    });
+    loginLogs.value = items;
+  } catch (err) {
+    console.error("Failed to load login logs:", err);
+    loginLogsError.value = "Failed to load login logs.";
+  } finally {
+    loginLogsLoading.value = false;
+  }
+}
+
+function formatLogTime(ts) {
+  if (!ts) return "Unknown time";
+  const ms = ts?.seconds ? ts.seconds * 1000 : new Date(ts).getTime();
+  if (!ms || Number.isNaN(ms)) return "Unknown time";
+  return new Date(ms).toLocaleString();
+}
+
+function formatDevice(ua) {
+  if (!ua) return "Unknown device";
+  if (/android/i.test(ua)) return "Android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "iOS";
+  if (/windows/i.test(ua)) return "Windows";
+  if (/macintosh|mac os/i.test(ua)) return "macOS";
+  if (/linux/i.test(ua)) return "Linux";
+  return "Browser";
+}
 
 const userAvatarUrl = computed(() => {
   if (props.authUser?.photoURL) {
@@ -310,6 +373,26 @@ async function copySelectedLink() {
               </svg>
               <span>Account</span>
             </button>
+
+            <button
+              v-if="isSuperAdmin"
+              @click="
+                activeTab = 'log';
+                loadLoginLogs();
+              "
+              type="button"
+              :class="
+                activeTab === 'log'
+                  ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-sm font-semibold'
+                  : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
+              "
+              class="flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-3 text-xs transition cursor-pointer"
+            >
+              <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+                <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
+              </svg>
+              <span>Log</span>
+            </button>
           </div>
         </div>
 
@@ -498,8 +581,39 @@ async function copySelectedLink() {
               </div>
             </div>
 
-            <!-- 2. Recipient Input & Collaborator Selection -->
+            <!-- 2. Share Mode Toggle (Friend vs Public) -->
             <div
+              class="flex items-center gap-1.5 p-1 rounded-lg bg-[#f1f3f4] dark:bg-[#303134] border border-[#dadce0] dark:border-[#3c4043]"
+            >
+              <button
+                @click="shareMode = 'friend'"
+                type="button"
+                :class="
+                  shareMode === 'friend'
+                    ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
+                    : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium'
+                "
+                class="flex-1 py-1.5 px-3 rounded-md text-xs transition cursor-pointer"
+              >
+                Send to Friend
+              </button>
+              <button
+                @click="shareMode = 'public'"
+                type="button"
+                :class="
+                  shareMode === 'public'
+                    ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
+                    : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium'
+                "
+                class="flex-1 py-1.5 px-3 rounded-md text-xs transition cursor-pointer"
+              >
+                Public Share (Feed)
+              </button>
+            </div>
+
+            <!-- 2a. Recipient Input & Collaborator Selection (Friend Mode) -->
+            <div
+              v-if="shareMode === 'friend'"
               class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5"
             >
               <span
@@ -550,6 +664,24 @@ async function copySelectedLink() {
               </div>
             </div>
 
+            <!-- 2b. Public Share Message Input (Public Mode) -->
+            <div
+              v-else
+              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5 space-y-2"
+            >
+              <span
+                class="text-[11px] font-semibold uppercase tracking-wider text-[#5f6368] dark:text-[#9aa0a6] block"
+              >
+                Public Feed Message
+              </span>
+              <textarea
+                v-model="publicShareMessage"
+                rows="3"
+                placeholder="Say something about this bookmark..."
+                class="w-full rounded-md border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] px-3.5 py-2 text-xs sm:text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition resize-none focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30"
+              ></textarea>
+            </div>
+
             <!-- 3. General Access Info Note (Keep Minimal) -->
             <div
               class="flex items-start gap-2.5 rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#202124] p-3 text-xs text-[#5f6368] dark:text-[#9aa0a6]"
@@ -563,13 +695,22 @@ async function copySelectedLink() {
                   />
                 </svg>
               </div>
-              <div>
+              <div v-if="shareMode === 'friend'">
                 <p class="font-medium text-[#202124] dark:text-[#e8eaed]">
                   Shared directly to friend's bk Keep Bookmarks
                 </p>
                 <p class="mt-0.5 text-[11px] leading-relaxed">
                   The recipient will see this bookmark inside their "Shared with
                   Me" label with your sender note.
+                </p>
+              </div>
+              <div v-else>
+                <p class="font-medium text-[#202124] dark:text-[#e8eaed]">
+                  Published to Public Feed
+                </p>
+                <p class="mt-0.5 text-[11px] leading-relaxed">
+                  Anyone on bkKeep will be able to view this bookmark and your
+                  message in the Public Feed.
                 </p>
               </div>
             </div>
@@ -593,8 +734,9 @@ async function copySelectedLink() {
                 <span>{{ linkCopied ? "Link Copied!" : "Copy link" }}</span>
               </button>
 
-              <!-- Send Button (Google Keep Style Solid Button) -->
+              <!-- Send / Publish Button (Google Keep Style Solid Button) -->
               <button
+                v-if="shareMode === 'friend'"
                 @click="$emit('share-bookmark')"
                 :disabled="!selectedBookmarkId || !shareEmail?.trim()"
                 type="button"
@@ -603,6 +745,24 @@ async function copySelectedLink() {
                 <span>Send Bookmark</span>
                 <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
                   <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                </svg>
+              </button>
+              <button
+                v-else
+                @click="
+                  $emit('publish-public', {
+                    bookmark: selectedBookmark,
+                    message: publicShareMessage,
+                  });
+                  publicShareMessage = '';
+                "
+                :disabled="!selectedBookmark"
+                type="button"
+                class="inline-flex items-center justify-center gap-2 rounded-md bg-amber-400 hover:bg-amber-500 text-slate-950 px-5 py-1.5 text-xs font-semibold shadow-none transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>Publish to Public Feed</span>
+                <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
                 </svg>
               </button>
             </div>
@@ -873,6 +1033,93 @@ async function copySelectedLink() {
                   </svg>
                   <span>Sign out of bk Keep</span>
                 </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: SUPER ADMIN LOGIN IP LOGS -->
+          <div v-else-if="activeTab === 'log' && isSuperAdmin" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-[#202124] dark:text-[#e8eaed]">
+                  Login IP Logs
+                </span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-400/20 text-amber-700 dark:text-amber-300">
+                  {{ loginLogs.length }}
+                </span>
+              </div>
+              <button
+                @click="loadLoginLogs"
+                type="button"
+                :disabled="loginLogsLoading"
+                class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#dadce0] dark:border-[#3c4043] hover:bg-black/5 dark:hover:bg-white/5 transition cursor-pointer"
+              >
+                {{ loginLogsLoading ? 'Refreshing...' : 'Refresh' }}
+              </button>
+            </div>
+
+            <div
+              v-if="loginLogsError"
+              class="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-500"
+            >
+              {{ loginLogsError }}
+            </div>
+
+            <div
+              v-else-if="loginLogsLoading && loginLogs.length === 0"
+              class="py-8 text-center text-xs text-[#5f6368] dark:text-[#9aa0a6]"
+            >
+              Loading login logs...
+            </div>
+
+            <div
+              v-else-if="loginLogs.length === 0"
+              class="py-8 text-center text-xs text-[#5f6368] dark:text-[#9aa0a6]"
+            >
+              No login logs recorded yet.
+            </div>
+
+            <div v-else class="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+              <div
+                v-for="entry in loginLogs"
+                :key="entry.id"
+                class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/40 p-3 flex items-start gap-3"
+              >
+                <img
+                  v-if="entry.photoURL"
+                  :src="entry.photoURL"
+                  alt="avatar"
+                  class="w-8 h-8 rounded-full object-cover flex-shrink-0 border border-black/10 dark:border-white/10"
+                />
+                <div
+                  v-else
+                  class="w-8 h-8 rounded-full bg-amber-400/20 text-amber-600 dark:text-amber-300 flex items-center justify-center text-xs font-bold flex-shrink-0"
+                >
+                  {{ (entry.email || 'U').charAt(0).toUpperCase() }}
+                </div>
+
+                <div class="flex-1 min-w-0 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-[#202124] dark:text-[#e8eaed] truncate">
+                      {{ entry.displayName || entry.email || 'Unknown User' }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-blue-500/15 text-blue-600 dark:text-blue-400 flex-shrink-0">
+                      {{ entry.ip || 'Unknown IP' }}
+                    </span>
+                  </div>
+
+                  <p class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6] truncate">
+                    {{ entry.email || 'No email' }}
+                  </p>
+
+                  <div class="flex flex-wrap items-center gap-2 text-[10px] text-[#5f6368] dark:text-[#9aa0a6]">
+                    <span>{{ formatLogTime(entry.timestamp) }}</span>
+                    <span>•</span>
+                    <span>{{ formatDevice(entry.userAgent) }}</span>
+                    <span>•</span>
+                    <span class="font-mono">{{ entry.provider || 'password' }}</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

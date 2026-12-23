@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import AccountModal from "../components/AccountModal.vue";
+import ConfirmModal from "../components/ConfirmModal.vue";
 import LoginPanel from "../components/LoginPanel.vue";
 import QuickLinksModal from "../components/QuickLinksModal.vue";
 import {
@@ -8,6 +9,7 @@ import {
   applyThemeToDocument,
   normalizeEmail,
 } from "../composables/useBookmarks";
+import { askConfirm, askPrompt } from "../composables/useConfirm";
 import { useQuickLinks } from "../composables/useQuickLinks";
 
 const {
@@ -584,6 +586,23 @@ async function togglePin(bookmark, event) {
   }
 }
 
+async function handlePublishFromAccountModal({ bookmark, message }) {
+  if (!bookmark) return;
+  try {
+    await publishToPublic({
+      name: bookmark.name,
+      link: bookmark.link,
+      folderName: bookmark.folderName || "General",
+      notes: (message || "").trim() || bookmark.notes || "",
+      color: bookmark.color || "#ffffff",
+    });
+    closeAccountModal();
+    showToast(`Published "${bookmark.name}" to Public Feed!`);
+  } catch (err) {
+    showToast("Failed to publish to public feed");
+  }
+}
+
 async function handleDeleteBookmark(id) {
   await deleteBookmark(id);
   showToast("Bookmark deleted");
@@ -929,11 +948,22 @@ async function handlePublishPublic() {
 }
 
 async function quickPublishBookmark(bookmark) {
+  const { confirmed, value } = await askPrompt({
+    title: `Publish "${bookmark.name}"`,
+    message: "Add a message to show on the Public Feed (optional):",
+    placeholder: "Say something about this bookmark...",
+    initialValue: bookmark.notes || "",
+    confirmText: "Publish",
+    cancelText: "Cancel",
+    danger: false,
+  });
+  if (!confirmed) return;
+
   try {
     await publishToPublic({
       name: bookmark.name,
       link: bookmark.link,
-      notes: bookmark.notes || "",
+      notes: (value || "").trim(),
       folderName: bookmark.folderName || "Community",
       color: bookmark.color || "#ffffff",
     });
@@ -953,11 +983,13 @@ async function handleSavePublic(publicItem) {
 }
 
 async function handleDeletePublic(publicId) {
-  if (
-    confirm(
-      "Are you sure you want to remove this bookmark from the public feed?",
-    )
-  ) {
+  const confirmed = await askConfirm({
+    title: "Remove Public Post",
+    message: "Are you sure you want to remove this bookmark from the public feed?",
+    confirmText: "Remove",
+    danger: true,
+  });
+  if (confirmed) {
     try {
       await deletePublicBookmark(publicId);
       showToast("Removed from public feed");
@@ -1032,7 +1064,13 @@ async function submitComment(bookmarkId) {
 }
 
 async function handleDeleteComment(bookmarkId, commentId) {
-  if (confirm("Delete this comment?")) {
+  const confirmed = await askConfirm({
+    title: "Delete Comment",
+    message: "Are you sure you want to delete this comment?",
+    confirmText: "Delete",
+    danger: true,
+  });
+  if (confirmed) {
     try {
       await deleteComment(bookmarkId, commentId);
       showToast("Comment deleted");
@@ -1417,7 +1455,7 @@ onUnmounted(() => {
       isDark
         ? 'dark bg-[#202124] text-[#e8eaed]'
         : 'bg-[#fcfcfd] text-[#202124]',
-      'min-h-screen font-google flex flex-col transition-colors duration-150 selection:bg-[#feefc0] selection:text-[#202124]',
+      'h-screen overflow-hidden font-google flex flex-col transition-colors duration-150 selection:bg-[#feefc0] selection:text-[#202124]',
     ]"
   >
     <!-- iOS-Style Pill Toast Notification (25px height, above all modals) -->
@@ -1461,10 +1499,14 @@ onUnmounted(() => {
       @approve-request="approveFriendRequest"
       @delete-request="deleteFriendRequest"
       @share-bookmark="shareBookmarkByEmail"
+      @publish-public="handlePublishFromAccountModal"
     />
 
     <!-- Quick Links Customization Modal -->
     <QuickLinksModal :is-dark="isDark" @toast="showToast" />
+
+    <!-- Global Confirm Modal -->
+    <ConfirmModal :is-dark="isDark" />
 
     <!-- Initial Loading State -->
     <div
@@ -1477,7 +1519,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Authenticated bk Keep Workspace -->
-    <div v-else-if="authUser" class="flex-1 flex flex-col">
+    <div v-else-if="authUser" class="flex-1 flex flex-col min-h-0 overflow-hidden">
       <!-- Minimal Flat Header -->
       <header
         :class="
@@ -1797,7 +1839,7 @@ onUnmounted(() => {
       </header>
 
       <!-- Main Workspace: Sidebar + Notes Canvas -->
-      <div class="flex-1 flex overflow-hidden relative">
+      <div class="flex-1 flex min-h-0 overflow-hidden relative">
         <!-- Mobile Drawer Backdrop Overlay -->
         <div
           v-if="isSidebarOpen && isMobile"
@@ -1817,12 +1859,12 @@ onUnmounted(() => {
                 ]
               : [
                   isSidebarOpen ? 'w-60' : 'w-16 hidden sm:block',
-                  'flex-shrink-0 transition-all duration-200 z-30',
+                  'flex-shrink-0 transition-all duration-200 z-30 h-full',
                 ],
             isDark
               ? 'bg-[#202124] border-[#3c4043]'
               : 'bg-white border-[#e0e0e0]',
-            'py-3 pr-2 select-none overflow-y-auto',
+            'py-3 pr-2 select-none overflow-y-auto overscroll-contain',
           ]"
         >
           <!-- Mobile Drawer Header -->
@@ -2113,7 +2155,7 @@ onUnmounted(() => {
 
         <!-- Main Notes Stream Canvas -->
         <main
-          class="flex-1 overflow-y-auto px-3 sm:px-6 md:px-8 py-5 sm:py-6 pb-28 space-y-6"
+          class="flex-1 h-full overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 py-5 sm:py-6 pb-28 space-y-6"
         >
           <!-- ============================================== -->
           <!-- FEED VIEW (Google Keep Style Public & Private) -->
@@ -2823,7 +2865,7 @@ onUnmounted(() => {
                               "
                               class="text-sm font-semibold"
                             >
-                              {{ item.authorEmail || "Community User" }}
+                              {{ getAuthorDisplayName(item.authorEmail) }}
                             </span>
                           </div>
 
@@ -2898,69 +2940,42 @@ onUnmounted(() => {
                       </p>
                     </div>
 
-                    <!-- Facebook Style Link Preview Card -->
-                    <div class="px-3.5 pb-3">
+                    <!-- Clean Google-Style One-Line Link -->
+                    <div class="px-3.5 pb-2.5">
                       <a
                         :href="ensureHttpUrl(item.link)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :class="
-                          isDark
-                            ? 'bg-[#2a2b2d] hover:bg-[#333437] border-[#3e4043]'
-                            : 'bg-[#faf9f6] hover:bg-[#f4f3ee] border-[#e8e7e3]'
-                        "
-                        class="block rounded-xl border overflow-hidden transition group cursor-pointer"
+                        class="inline-flex items-center gap-2 max-w-full py-0.5 group cursor-pointer"
                       >
-                        <div class="p-3 flex items-start gap-3">
-                          <div
-                            :class="isDark ? 'bg-black/20' : 'bg-white'"
-                            class="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 shadow-xs border border-black/5 dark:border-white/5 overflow-hidden mt-0.5"
-                          >
-                            <img
-                              :src="getSiteIconUrl(item.link)"
-                              alt="icon"
-                              class="w-5 h-5 object-contain"
-                              loading="lazy"
-                              @error="onFaviconError($event, item.link)"
-                            />
-                          </div>
-
-                          <div class="min-w-0 flex-1">
-                            <div
-                              class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
-                            >
-                              <span>{{ getDomain(item.link) }}</span>
-                              <svg
-                                class="w-3 h-3 opacity-60"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                              >
-                                <path
-                                  fill-rule="evenodd"
-                                  d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
-                                  clip-rule="evenodd"
-                                />
-                              </svg>
-                            </div>
-
-                            <h4
-                              :class="
-                                isDark
-                                  ? 'text-gray-100 group-hover:text-blue-400'
-                                  : 'text-gray-900 group-hover:text-blue-600'
-                              "
-                              class="text-sm font-semibold leading-snug line-clamp-2 mt-0.5 transition-colors"
-                            >
-                              {{ item.name }}
-                            </h4>
-
-                            <p
-                              class="text-[11px] text-gray-400 dark:text-gray-500 font-mono truncate mt-0.5"
-                            >
-                              {{ item.link }}
-                            </p>
-                          </div>
-                        </div>
+                        <img
+                          :src="getSiteIconUrl(item.link)"
+                          alt="icon"
+                          class="w-4 h-4 object-contain flex-shrink-0 rounded-xs"
+                          loading="lazy"
+                          @error="onFaviconError($event, item.link)"
+                        />
+                        <span
+                          class="text-xs sm:text-sm font-medium text-[#1a73e8] dark:text-[#8ab4f8] group-hover:underline truncate"
+                        >
+                          {{ item.name || getDomain(item.link) }}
+                        </span>
+                        <span
+                          class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6] truncate flex-shrink-0 max-w-[160px]"
+                        >
+                          {{ getDomain(item.link) }}
+                        </span>
+                        <svg
+                          class="w-3 h-3 text-[#5f6368] dark:text-[#9aa0a6] opacity-70 flex-shrink-0"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                        >
+                          <path
+                            fill-rule="evenodd"
+                            d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+                            clip-rule="evenodd"
+                          />
+                        </svg>
                       </a>
                     </div>
 
@@ -3133,7 +3148,7 @@ onUnmounted(() => {
                                   "
                                   class="text-xs font-semibold"
                                 >
-                                  {{ comment.authorEmail || "Anonymous" }}
+                                  {{ getAuthorDisplayName(comment.authorEmail) }}
                                 </span>
                                 <button
                                   v-if="
@@ -3327,9 +3342,9 @@ onUnmounted(() => {
                               class="text-sm font-semibold"
                             >
                               {{
-                                bookmark.sharedFrom ||
-                                bookmark.fromEmail ||
-                                "Friend"
+                                getAuthorDisplayName(
+                                  bookmark.sharedFrom || bookmark.fromEmail,
+                                )
                               }}
                             </span>
                             <span
@@ -3629,7 +3644,7 @@ onUnmounted(() => {
                                   "
                                   class="text-xs font-semibold"
                                 >
-                                  {{ comment.authorEmail || "Anonymous" }}
+                                  {{ getAuthorDisplayName(comment.authorEmail) }}
                                 </span>
                                 <button
                                   v-if="
@@ -5440,6 +5455,7 @@ onUnmounted(() => {
 .font-google {
   font-family:
     "Roboto",
+    "SolaimanLipi",
     system-ui,
     -apple-system,
     BlinkMacSystemFont,

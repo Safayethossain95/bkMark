@@ -24,6 +24,7 @@ import {
 import { computed, nextTick, ref } from "vue";
 import gsap from "gsap";
 import { auth, db } from "../firebase";
+import { askConfirm } from "./useConfirm";
 
 // In-Memory Shared State (Singleton across routes)
 const bookmarks = ref([]);
@@ -959,7 +960,13 @@ export function useBookmarks() {
   };
 
   const deleteBookmark = async (id) => {
-    if (confirm("Are you sure you want to delete this bookmark?")) {
+    const confirmed = await askConfirm({
+      title: "Delete Bookmark",
+      message: "Are you sure you want to delete this bookmark?",
+      confirmText: "Delete",
+      danger: true,
+    });
+    if (confirmed) {
       const previous = [...bookmarks.value];
       bookmarks.value = bookmarks.value.filter((b) => b.id !== id);
       const uid = userId.value || auth.currentUser?.uid;
@@ -1005,6 +1012,7 @@ export function useBookmarks() {
       authEmail.value = "";
       authPassword.value = "";
       accountModalOpen.value = false;
+      recordLoginLog(userCredential.user, true);
       await Promise.all([
         loadFriends(userCredential.user.uid),
         loadFriendRequests(userCredential.user.uid),
@@ -1027,6 +1035,7 @@ export function useBookmarks() {
       authEmail.value = "";
       authPassword.value = "";
       accountModalOpen.value = false;
+      recordLoginLog(userCredential.user, true);
       await Promise.all([
         loadBookmarks(userCredential.user.uid),
         loadFriends(userCredential.user.uid),
@@ -1056,6 +1065,7 @@ export function useBookmarks() {
       );
 
       accountModalOpen.value = false;
+      recordLoginLog(userCredential.user, true);
       await Promise.all([
         loadBookmarks(userCredential.user.uid),
         loadFriends(userCredential.user.uid),
@@ -1160,7 +1170,13 @@ export function useBookmarks() {
   };
 
   const removeFriend = async (friendUid) => {
-    if (!confirm("Are you sure you want to remove this friend?")) return;
+    const confirmed = await askConfirm({
+      title: "Remove Friend",
+      message: "Are you sure you want to remove this friend?",
+      confirmText: "Remove",
+      danger: true,
+    });
+    if (!confirmed) return;
     accountActionError.value = "";
     accountActionSuccess.value = "";
 
@@ -1338,6 +1354,52 @@ export function useBookmarks() {
     }
   };
 
+  async function recordLoginLog(user, force = false) {
+    if (!user?.uid) return;
+    const sessionKey = `bkmark_login_logged_${user.uid}`;
+    try {
+      if (!force && sessionStorage.getItem(sessionKey)) return;
+      sessionStorage.setItem(sessionKey, "1");
+    } catch (e) {}
+
+    let ip = "Unknown";
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch("https://api.ipify.org?format=json", {
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ip) ip = data.ip;
+      }
+    } catch (e) {
+      try {
+        const res2 = await fetch("https://ipapi.co/json/");
+        if (res2.ok) {
+          const data2 = await res2.json();
+          if (data2?.ip) ip = data2.ip;
+        }
+      } catch (e2) {}
+    }
+
+    try {
+      await addDoc(collection(db, "loginLogs"), {
+        uid: user.uid,
+        email: normalizeEmail(user.email),
+        displayName: user.displayName || "",
+        photoURL: user.photoURL || "",
+        ip,
+        userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+        provider: user.providerData?.[0]?.providerId || "password",
+        timestamp: new Date(),
+      });
+    } catch (err) {
+      console.warn("Failed to record login log:", err);
+    }
+  }
+
   function initAuth() {
     if (isAuthInitialized) return;
     isAuthInitialized = true;
@@ -1351,6 +1413,7 @@ export function useBookmarks() {
         loadCustomLabels(user.uid);
         // Defer secondary queries so primary bookmarks render immediately
         setTimeout(() => {
+          recordLoginLog(user);
           loadPublicBookmarks();
           backfillIncomingSharedBookmarks(user.uid);
           loadFriends(user.uid);

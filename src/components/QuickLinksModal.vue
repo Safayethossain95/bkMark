@@ -335,6 +335,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useQuickLinks } from '../composables/useQuickLinks';
+import { askConfirm } from '../composables/useConfirm';
 
 defineProps({
   isDark: {
@@ -510,8 +511,14 @@ function handleDeleteQuickLink(id) {
   emit('toast', 'Quick link deleted');
 }
 
-function handleReset() {
-  if (confirm('Restore the default 7 quick links (Gmail, YouTube, GitHub, Gemini, Facebook, Keep, Sheets)?')) {
+async function handleReset() {
+  const confirmed = await askConfirm({
+    title: 'Restore Defaults',
+    message: 'Restore the default 7 quick links (Gmail, YouTube, GitHub, Gemini, Facebook, Keep, Sheets)?',
+    confirmText: 'Restore',
+    danger: false,
+  });
+  if (confirmed) {
     resetQuickLinks();
     cancelEditing();
     emit('toast', 'Restored default quick links');
