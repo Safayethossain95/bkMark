@@ -1452,34 +1452,38 @@ watch(isDark, () => {
   syncDocumentDarkMode();
 });
 
-watch(authUser, async (user) => {
-  loadCustomLabels(user?.uid);
-  if (user?.uid) {
-    loadQuickLinksFromDb(user.uid);
-  }
-  if (
-    user &&
-    typeof window !== "undefined" &&
-    window.location.search.includes("ext_auth=1")
-  ) {
-    try {
-      const idToken = await user.getIdToken();
-      window.postMessage(
-        {
-          type: "BKMARK_EXTENSION_AUTH_EVENT",
-          user: {
-            userId: user.uid,
-            email: user.email,
-            idToken,
-            refreshToken: user.refreshToken,
-            expiresAt: Date.now() + 3600 * 1000,
+watch(
+  authUser,
+  async (user) => {
+    loadCustomLabels(user?.uid);
+    if (user?.uid) {
+      loadQuickLinksFromDb(user.uid);
+    }
+    if (
+      user &&
+      typeof window !== "undefined" &&
+      window.location.search.includes("ext_auth=1")
+    ) {
+      try {
+        const idToken = await user.getIdToken();
+        window.postMessage(
+          {
+            type: "BKMARK_EXTENSION_AUTH_EVENT",
+            user: {
+              userId: user.uid,
+              email: user.email,
+              idToken,
+              refreshToken: user.refreshToken,
+              expiresAt: Date.now() + 3600 * 1000,
+            },
           },
-        },
-        "*",
-      );
-    } catch (e) {}
-  }
-});
+          "*",
+        );
+      } catch (e) {}
+    }
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   checkMobile();

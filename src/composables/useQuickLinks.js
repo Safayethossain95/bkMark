@@ -140,8 +140,33 @@ export async function fetchAndCacheIcon(url) {
             reader.readAsDataURL(blob);
           });
           if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:image')) {
+            // Resize large raster icons to max 96x96 PNG so unlimited quick links fit in Firestore
+            const finalDataUrl = await new Promise((resolve) => {
+              if (dataUrl.startsWith('data:image/svg') || dataUrl.length < 15000) {
+                resolve(dataUrl);
+                return;
+              }
+              const img = new Image();
+              img.onload = () => {
+                try {
+                  const maxSize = 96;
+                  const scale = Math.min(1, maxSize / Math.max(img.width || maxSize, img.height || maxSize));
+                  const w = Math.max(1, Math.round((img.width || maxSize) * scale));
+                  const h = Math.max(1, Math.round((img.height || maxSize) * scale));
+                  const canvas = document.createElement('canvas');
+                  canvas.width = w;
+                  canvas.height = h;
+                  canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                  resolve(canvas.toDataURL('image/png'));
+                } catch (e) {
+                  resolve(dataUrl);
+                }
+              };
+              img.onerror = () => resolve(dataUrl);
+              img.src = dataUrl;
+            });
             isFetchingIcon.value = false;
-            return dataUrl;
+            return finalDataUrl;
           }
         }
       }
