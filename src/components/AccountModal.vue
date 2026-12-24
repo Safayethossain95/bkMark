@@ -239,17 +239,14 @@ async function copySelectedLink() {
 </script>
 
 <template>
-  <div v-if="open" class="max-w-3xl mx-auto w-full space-y-4 font-google">
-    <section
-      class="w-full rounded-2xl border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] text-[#202124] dark:text-[#e8eaed] shadow-xs overflow-hidden transition-colors duration-150"
+  <div v-if="open" class="w-full max-w-6xl mx-auto space-y-6 font-google">
+    <!-- Clean Google / Chrome Settings Page Header -->
+    <header
+      class="flex flex-wrap items-center justify-between gap-4 pb-2 select-none"
     >
-      <!-- Chrome / Google Settings Page Header -->
-      <header
-        class="flex items-center justify-between border-b border-[#dadce0] dark:border-[#3c4043] px-5 sm:px-6 py-4 select-none"
-      >
-          <div class="flex items-center gap-3 min-w-0">
+          <div class="flex items-center gap-3.5 min-w-0">
             <div
-              class="h-8 w-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-semibold bg-[#1a73e8] dark:bg-[#8ab4f8] text-white dark:text-[#202124] shadow-sm overflow-hidden"
+              class="h-11 w-11 rounded-full flex items-center justify-center flex-shrink-0 text-sm font-semibold bg-[#1a73e8] dark:bg-[#8ab4f8] text-white dark:text-[#202124] shadow-xs overflow-hidden ring-2 ring-black/5 dark:ring-white/10"
             >
               <img
                 v-if="userAvatarUrl && !avatarLoadFailed"
@@ -264,22 +261,25 @@ async function copySelectedLink() {
               </span>
             </div>
             <div class="min-w-0">
-              <h2
-                class="text-sm sm:text-base font-medium tracking-tight text-[#202124] dark:text-[#e8eaed] truncate"
+              <h1
+                class="text-lg sm:text-xl font-semibold tracking-tight text-[#202124] dark:text-[#e8eaed] truncate"
               >
                 <span v-if="activeTab === 'share' && selectedBookmark">
                   Share "{{ selectedBookmark.name }}"
                 </span>
                 <span v-else-if="activeTab === 'share'">
-                  Share with friends
+                  Share & Publish
                 </span>
                 <span v-else-if="activeTab === 'friends'">
                   Collaborators & Friends
                 </span>
-                <span v-else> bk Keep Account </span>
-              </h2>
+                <span v-else-if="activeTab === 'log'">
+                  Security & Login Logs
+                </span>
+                <span v-else>Account Settings</span>
+              </h1>
               <p
-                class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6] truncate max-w-[260px] sm:max-w-xs"
+                class="text-xs text-[#5f6368] dark:text-[#9aa0a6] truncate max-w-[260px] sm:max-w-md"
               >
                 {{ authUser?.email }}
               </p>
@@ -289,36 +289,32 @@ async function copySelectedLink() {
           <button
             @click="$emit('close')"
             type="button"
-            class="h-8 w-8 rounded-md flex items-center justify-center text-[#5f6368] dark:text-[#9aa0a6] hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
-            aria-label="Close"
-            title="Close"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] text-[#3c4043] dark:text-[#e8eaed] hover:bg-[#f1f3f4] dark:hover:bg-[#3c4043]/60 transition cursor-pointer"
+            aria-label="Back to Bookmarks"
           >
-            <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-              <path
-                d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
-              />
+            <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+              <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
             </svg>
+            <span>Back to Bookmarks</span>
           </button>
         </header>
 
-        <!-- Google Material 3 Segmented Tabs (Keep Style) -->
-        <div
-          class="px-5 sm:px-6 pt-3 pb-2.5 border-b border-[#dadce0] dark:border-[#3c4043]"
+        <!-- Clean Underline Navigation Tabs -->
+        <nav
+          class="flex items-center gap-1 sm:gap-2 border-b border-[#dadce0] dark:border-[#3c4043] overflow-x-auto"
+          aria-label="Settings sections"
         >
-          <div
-            class="flex gap-1 bg-[#f1f3f4] dark:bg-[#303134] p-1 rounded-lg border border-[#dadce0] dark:border-[#3c4043]"
-          >
             <button
               @click="activeTab = 'share'"
               type="button"
               :class="
                 activeTab === 'share'
-                  ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-sm font-semibold'
-                  : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
+                  ? 'border-[#1a73e8] dark:border-[#8ab4f8] text-[#1a73e8] dark:text-[#8ab4f8] font-semibold'
+                  : 'border-transparent text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
               "
-              class="flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-3 text-xs transition cursor-pointer"
+              class="inline-flex items-center gap-2 border-b-2 py-2.5 px-4 text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
-              <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+              <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
                 <path
                   d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"
                 />
@@ -331,12 +327,12 @@ async function copySelectedLink() {
               type="button"
               :class="
                 activeTab === 'friends'
-                  ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-sm font-semibold'
-                  : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
+                  ? 'border-[#1a73e8] dark:border-[#8ab4f8] text-[#1a73e8] dark:text-[#8ab4f8] font-semibold'
+                  : 'border-transparent text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
               "
-              class="flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-3 text-xs transition cursor-pointer"
+              class="inline-flex items-center gap-2 border-b-2 py-2.5 px-4 text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
-              <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+              <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
                 <path
                   d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
                 />
@@ -355,12 +351,12 @@ async function copySelectedLink() {
               type="button"
               :class="
                 activeTab === 'profile'
-                  ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-sm font-semibold'
-                  : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
+                  ? 'border-[#1a73e8] dark:border-[#8ab4f8] text-[#1a73e8] dark:text-[#8ab4f8] font-semibold'
+                  : 'border-transparent text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
               "
-              class="flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-3 text-xs transition cursor-pointer"
+              class="inline-flex items-center gap-2 border-b-2 py-2.5 px-4 text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
-              <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+              <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
                 <path
                   d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"
                 />
@@ -377,21 +373,20 @@ async function copySelectedLink() {
               type="button"
               :class="
                 activeTab === 'log'
-                  ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-sm font-semibold'
-                  : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
+                  ? 'border-[#1a73e8] dark:border-[#8ab4f8] text-[#1a73e8] dark:text-[#8ab4f8] font-semibold'
+                  : 'border-transparent text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium hover:bg-black/5 dark:hover:bg-white/5'
               "
-              class="flex-1 flex items-center justify-center gap-1.5 rounded-md py-1.5 px-3 text-xs transition cursor-pointer"
+              class="inline-flex items-center gap-2 border-b-2 py-2.5 px-4 text-xs sm:text-sm transition cursor-pointer whitespace-nowrap"
             >
-              <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
+              <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
                 <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
               </svg>
               <span>Log</span>
             </button>
-          </div>
-        </div>
+        </nav>
 
         <!-- Page Body Content -->
-        <div class="px-5 sm:px-6 py-5 space-y-4">
+        <div class="space-y-5">
           <!-- Google Status Alert Banners -->
           <div
             v-if="actionError"
@@ -423,23 +418,23 @@ async function copySelectedLink() {
             <span class="flex-1">{{ actionSuccess }}</span>
           </div>
 
-          <!-- TAB 1: SHARE BOOKMARK (Google Keep Collaborator Style) -->
-          <div v-if="activeTab === 'share'" class="space-y-3.5">
-            <!-- 1. Bookmark Selection Box -->
+          <!-- TAB 1: SHARE BOOKMARK (Google Keep / Chrome Settings 2-Column Layout) -->
+          <div v-if="activeTab === 'share'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Left Column: Bookmark Selection Panel -->
             <div
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5"
+              class="lg:col-span-6 rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] overflow-hidden"
             >
-              <div class="flex items-center justify-between mb-2">
+              <div class="px-6 pt-5 pb-3.5 flex items-center justify-between gap-3">
                 <span
-                  class="text-[11px] font-semibold uppercase tracking-wider text-[#5f6368] dark:text-[#9aa0a6]"
+                  class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#5f6368] dark:text-[#9aa0a6]"
                 >
-                  Bookmark to Share
+                  Bookmarks to Share
                 </span>
                 <span
                   v-if="bookmarks.length > 0"
-                  class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6]"
+                  class="text-xs text-[#5f6368] dark:text-[#9aa0a6] whitespace-nowrap"
                 >
-                  {{ bookmarks.length }} in collection
+                  <strong class="text-[#202124] dark:text-[#e8eaed]">{{ bookmarks.length }}</strong> in collection
                 </span>
               </div>
 
@@ -505,139 +500,154 @@ async function copySelectedLink() {
               <!-- Empty selection or Change picker -->
               <div
                 v-if="!selectedBookmark || isBookmarkPickerOpen"
-                class="space-y-2 mt-2"
+                class="space-y-3 px-5 pb-4"
               >
                 <div class="relative">
                   <svg
-                    class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#5f6368] dark:text-[#9aa0a6]"
+                    class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5f6368] dark:text-[#9aa0a6]"
                     viewBox="0 0 24 24"
-                    fill="currentColor"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
                   >
-                    <path
-                      d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
-                    />
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m16 16 4 4" />
                   </svg>
                   <input
                     v-model="bookmarkSearch"
                     type="text"
-                    placeholder="Search bookmark to share..."
-                    class="w-full rounded-md border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] pl-9 pr-3 py-1.5 text-xs text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30"
+                    placeholder="Search your bookmarks..."
+                    class="w-full h-[46px] rounded-[12px] border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] pl-10 pr-3.5 text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition focus:border-[#1a73e8] dark:focus:border-[#8ab4f8] focus:ring-3 focus:ring-[#1a73e8]/15"
                   />
                 </div>
 
                 <div
-                  class="max-h-44 overflow-y-auto rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#202124] p-1 space-y-0.5"
+                  class="max-h-[460px] overflow-y-auto space-y-1 pr-1"
                 >
                   <div
                     v-if="filteredShareBookmarks.length === 0"
-                    class="py-4 text-center text-xs text-[#5f6368] dark:text-[#9aa0a6]"
+                    class="py-8 text-center text-xs text-[#5f6368] dark:text-[#9aa0a6]"
                   >
-                    No bookmarks found.
+                    No bookmarks match your search.
                   </div>
                   <div
                     v-for="bookmark in filteredShareBookmarks"
                     :key="bookmark.id"
                     @click="selectBookmark(bookmark)"
-                    class="flex items-center gap-2.5 rounded-md p-2 transition cursor-pointer hover:bg-[#f1f3f4] dark:hover:bg-[#303134]"
+                    class="flex items-center gap-3 rounded-[13px] border p-3 transition cursor-pointer"
                     :class="
                       String(selectedBookmarkId) === String(bookmark.id)
-                        ? 'bg-[#feefc0] dark:bg-[#41331c] text-[#202124] dark:text-[#feefc0] font-medium'
-                        : ''
+                        ? 'bg-[#f1f6fe] dark:bg-[#1a73e8]/15 border-[#b8d1fb] dark:border-[#8ab4f8]/40'
+                        : 'border-transparent hover:bg-[#f8fafd] dark:hover:bg-[#303134]/60'
                     "
                   >
                     <div
-                      class="h-6 w-6 flex-shrink-0 flex items-center justify-center rounded bg-[#f1f3f4] dark:bg-white/10 overflow-hidden"
+                      class="w-[38px] h-[38px] flex-shrink-0 flex items-center justify-center rounded-[11px] bg-[#f1f3f4] dark:bg-white/10 overflow-hidden"
                     >
                       <img
                         :src="favicon(bookmark.link)"
                         alt="icon"
-                        class="h-3.5 w-3.5 object-contain"
+                        class="w-[21px] h-[21px] object-contain"
                         loading="lazy"
                       />
                     </div>
                     <div class="min-w-0 flex-1">
                       <p
-                        class="truncate text-xs font-medium text-[#202124] dark:text-[#e8eaed]"
+                        class="truncate text-sm font-semibold text-[#202124] dark:text-[#e8eaed]"
                       >
                         {{ bookmark.name }}
                       </p>
                       <p
-                        class="truncate text-[10px] text-[#5f6368] dark:text-[#9aa0a6]"
+                        class="truncate text-xs text-[#5f6368] dark:text-[#9aa0a6] mt-0.5"
                       >
                         {{ domain(bookmark.link) }}
                       </p>
                     </div>
-                    <span class="text-[10px] text-gray-500 flex-shrink-0">
+                    <span
+                      class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6] bg-[#f1f3f4] dark:bg-white/10 rounded-full px-2.5 py-1 whitespace-nowrap flex-shrink-0"
+                    >
                       #{{ bookmark.folderName || "General" }}
+                    </span>
+                    <span
+                      class="w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 text-[11px] transition"
+                      :class="
+                        String(selectedBookmarkId) === String(bookmark.id)
+                          ? 'bg-[#1a73e8] border-[#1a73e8] text-white'
+                          : 'border-[#bdc1c6] dark:border-[#5f6368] text-transparent'
+                      "
+                    >
+                      ✓
                     </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- 2. Share Mode Toggle (Friend vs Public) -->
-            <div
-              class="flex items-center gap-1.5 p-1 rounded-lg bg-[#f1f3f4] dark:bg-[#303134] border border-[#dadce0] dark:border-[#3c4043]"
-            >
-              <button
-                @click="shareMode = 'friend'"
-                type="button"
-                :class="
-                  shareMode === 'friend'
-                    ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
-                    : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium'
-                "
-                class="flex-1 py-1.5 px-3 rounded-md text-xs transition cursor-pointer"
+            <!-- Right Column: Share Mode, Recipients / Message & Actions -->
+            <div class="lg:col-span-6 space-y-4">
+              <!-- 2. Share Mode Toggle (Friend vs Public) -->
+              <div
+                class="grid grid-cols-2 gap-1 p-1.5 rounded-[14px] bg-[#eef0f2] dark:bg-[#303134] border border-[#e0e3e7] dark:border-[#3c4043]"
               >
-                Send to Friend
-              </button>
-              <button
-                @click="shareMode = 'public'"
-                type="button"
-                :class="
-                  shareMode === 'public'
-                    ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
-                    : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-medium'
-                "
-                class="flex-1 py-1.5 px-3 rounded-md text-xs transition cursor-pointer"
-              >
-                Public Share (Feed)
-              </button>
-            </div>
+                <button
+                  @click="shareMode = 'friend'"
+                  type="button"
+                  :class="
+                    shareMode === 'friend'
+                      ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
+                      : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-semibold'
+                  "
+                  class="py-2.5 px-3 rounded-[10px] text-[13px] transition cursor-pointer"
+                >
+                  Send to a friend
+                </button>
+                <button
+                  @click="shareMode = 'public'"
+                  type="button"
+                  :class="
+                    shareMode === 'public'
+                      ? 'bg-white dark:bg-[#202124] text-[#1a73e8] dark:text-[#8ab4f8] shadow-xs font-semibold'
+                      : 'text-[#5f6368] dark:text-[#9aa0a6] hover:text-[#202124] dark:hover:text-white font-semibold'
+                  "
+                  class="py-2.5 px-3 rounded-[10px] text-[13px] transition cursor-pointer"
+                >
+                  Public share · Feed
+                </button>
+              </div>
 
             <!-- 2a. Recipient Input & Collaborator Selection (Friend Mode) -->
             <div
               v-if="shareMode === 'friend'"
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5"
+              class="rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-5 space-y-4"
             >
               <span
-                class="text-[11px] font-semibold uppercase tracking-wider text-[#5f6368] dark:text-[#9aa0a6] block mb-2"
+                class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#5f6368] dark:text-[#9aa0a6] block"
               >
                 Add People & Collaborators
               </span>
 
               <!-- Quick Friends Chips -->
-              <div v-if="friends.length > 0" class="mb-2.5">
+              <div v-if="friends.length > 0">
                 <p
-                  class="text-[11px] text-[#5f6368] dark:text-[#9aa0a6] mb-1.5"
+                  class="text-[13px] text-[#5f6368] dark:text-[#9aa0a6] mb-2.5"
                 >
-                  Connected Friends:
+                  Connected friends
                 </p>
-                <div class="flex flex-wrap gap-1.5">
+                <div class="flex flex-wrap gap-2">
                   <button
                     v-for="friend in friends"
                     :key="friend.uid"
                     @click="selectFriendForShare(friend.email)"
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition cursor-pointer"
+                    class="inline-flex items-center gap-2 rounded-[9px] border px-2.5 py-1.5 text-xs transition cursor-pointer"
                     :class="
                       shareEmail?.toLowerCase() === friend.email?.toLowerCase()
-                        ? 'border-amber-500 bg-[#feefc0] dark:bg-[#41331c] text-[#202124] dark:text-[#feefc0] font-semibold'
-                        : 'border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] text-[#3c4043] dark:text-[#e8eaed] hover:bg-[#f1f3f4] dark:hover:bg-[#303134]'
+                        ? 'border-[#1a73e8] bg-[#e8f0fe] dark:bg-[#1a73e8]/20 text-[#174ea6] dark:text-[#8ab4f8] font-semibold'
+                        : 'border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] text-[#3c4043] dark:text-[#e8eaed] hover:border-[#9bbcf3] hover:bg-[#f8fbff] dark:hover:bg-[#303134]'
                     "
                   >
                     <span
-                      class="h-4 w-4 rounded bg-amber-500 text-white flex items-center justify-center text-[9px] font-bold"
+                      class="h-5 w-5 rounded-[6px] bg-[#fbbc04] text-white flex items-center justify-center text-[10px] font-bold"
                     >
                       {{ friend.email?.charAt(0).toUpperCase() }}
                     </span>
@@ -652,8 +662,8 @@ async function copySelectedLink() {
                   :value="shareEmail"
                   @input="updateShareEmail"
                   type="email"
-                  placeholder="Enter email address (e.g. friend@gmail.com)"
-                  class="w-full rounded-md border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] px-3.5 py-2 text-xs sm:text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30"
+                  placeholder="Add an email address"
+                  class="w-full h-[46px] rounded-[11px] border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] px-3.5 text-xs sm:text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition focus:border-[#1a73e8] dark:focus:border-[#8ab4f8] focus:ring-3 focus:ring-[#1a73e8]/15"
                 />
               </div>
             </div>
@@ -661,10 +671,10 @@ async function copySelectedLink() {
             <!-- 2b. Public Share Message Input (Public Mode) -->
             <div
               v-else
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5 space-y-2"
+              class="rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-5 space-y-3"
             >
               <span
-                class="text-[11px] font-semibold uppercase tracking-wider text-[#5f6368] dark:text-[#9aa0a6] block"
+                class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#5f6368] dark:text-[#9aa0a6] block"
               >
                 Public Feed Message
               </span>
@@ -672,7 +682,7 @@ async function copySelectedLink() {
                 v-model="publicShareMessage"
                 rows="3"
                 placeholder="Say something about this bookmark..."
-                class="w-full rounded-md border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] px-3.5 py-2 text-xs sm:text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition resize-none focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30"
+                class="w-full rounded-[11px] border border-[#dadce0] dark:border-[#5f6368] bg-white dark:bg-[#202124] px-3.5 py-2.5 text-xs sm:text-sm text-[#202124] dark:text-[#e8eaed] placeholder-[#9aa0a6] dark:placeholder-[#5f6368] outline-none transition resize-none focus:border-[#1a73e8] dark:focus:border-[#8ab4f8] focus:ring-3 focus:ring-[#1a73e8]/15"
               ></textarea>
             </div>
 
@@ -760,16 +770,17 @@ async function copySelectedLink() {
                 </svg>
               </button>
             </div>
+            </div>
           </div>
 
           <!-- TAB 2: FRIENDS & COLLABORATORS -->
-          <div v-else-if="activeTab === 'friends'" class="space-y-3.5">
+          <div v-else-if="activeTab === 'friends'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <!-- Add Friend Card -->
             <div
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5"
+              class="lg:col-span-5 rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-5"
             >
               <span
-                class="text-[11px] font-semibold uppercase tracking-wider text-[#5f6368] dark:text-[#9aa0a6] block mb-2"
+                class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#5f6368] dark:text-[#9aa0a6] block mb-3"
               >
                 Add Friend by Email
               </span>
@@ -791,9 +802,11 @@ async function copySelectedLink() {
               </div>
             </div>
 
+            <!-- Right Column: Incoming Requests & Connected Friends -->
+            <div class="lg:col-span-7 space-y-5">
             <!-- Incoming Friend Requests -->
             <div
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-3.5"
+              class="rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-5"
             >
               <div class="mb-2.5 flex items-center justify-between">
                 <span
@@ -937,12 +950,13 @@ async function copySelectedLink() {
                 </div>
               </div>
             </div>
+            </div>
           </div>
 
           <!-- TAB 3: GOOGLE ACCOUNT & STATS -->
-          <div v-else-if="activeTab === 'profile'" class="space-y-3.5">
+          <div v-else-if="activeTab === 'profile'" class="max-w-3xl space-y-5">
             <div
-              class="rounded-lg border border-[#dadce0] dark:border-[#3c4043] bg-[#f8f9fa] dark:bg-[#303134]/30 p-4"
+              class="rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-6"
             >
               <div class="flex items-center gap-3.5">
                 <div
@@ -1032,10 +1046,10 @@ async function copySelectedLink() {
           </div>
 
           <!-- TAB 4: SUPER ADMIN LOGIN IP LOGS -->
-          <div v-else-if="activeTab === 'log' && isSuperAdmin" class="space-y-3">
+          <div v-else-if="activeTab === 'log' && isSuperAdmin" class="rounded-[18px] border border-[#e0e3e7] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] shadow-[0_1px_2px_rgba(60,64,67,0.08),0_4px_12px_rgba(60,64,67,0.06)] p-5 space-y-4">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold text-[#202124] dark:text-[#e8eaed]">
+                <span class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#5f6368] dark:text-[#9aa0a6]">
                   Login IP Logs
                 </span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-400/20 text-amber-700 dark:text-amber-300">
@@ -1118,6 +1132,5 @@ async function copySelectedLink() {
             </div>
           </div>
         </div>
-      </section>
     </div>
 </template>

@@ -4,10 +4,10 @@ import { auth, db } from '../firebase';
 
 export const DEFAULT_QUICK_LINKS = [
   {
-    id: 'gmail',
-    title: 'Gmail',
-    url: 'https://mail.google.com',
-    icon: '/icons/quicklinks/gmail.png',
+    id: 'google',
+    title: 'Google',
+    url: 'https://www.google.com',
+    icon: 'https://www.google.com/s2/favicons?domain=google.com&sz=128',
   },
   {
     id: 'youtube',
@@ -16,34 +16,16 @@ export const DEFAULT_QUICK_LINKS = [
     icon: '/icons/quicklinks/youtube.png',
   },
   {
-    id: 'github',
-    title: 'GitHub',
-    url: 'https://github.com',
-    icon: '/icons/quicklinks/github.png',
-  },
-  {
-    id: 'gemini',
-    title: 'Gemini',
-    url: 'https://gemini.google.com',
-    icon: '/icons/quicklinks/gemini.png',
-  },
-  {
     id: 'facebook',
     title: 'Facebook',
     url: 'https://www.facebook.com',
     icon: '/icons/quicklinks/facebook.png',
   },
   {
-    id: 'keep',
-    title: 'Google Keep',
-    url: 'https://keep.google.com',
-    icon: '/icons/quicklinks/keep.png',
-  },
-  {
-    id: 'sheets',
-    title: 'Google Sheets',
-    url: 'https://sheets.google.com',
-    icon: '/icons/quicklinks/sheets.png',
+    id: 'drive',
+    title: 'Google Drive',
+    url: 'https://drive.google.com',
+    icon: 'https://www.google.com/s2/favicons?domain=drive.google.com&sz=128',
   },
 ];
 
@@ -55,9 +37,12 @@ const isFetchingIcon = ref(false);
 let activeUid = null;
 let unsubscribeQuickLinks = null;
 
-function saveQuickLinks() {
+async function saveQuickLinks() {
   const uid = activeUid || auth.currentUser?.uid;
-  if (!uid) return;
+  if (!uid) {
+    console.warn('Cannot save quick links: no authenticated user');
+    return;
+  }
 
   const cleanLinks = quickLinks.value.map((item) => ({
     id: String(item.id || ''),
@@ -66,9 +51,7 @@ function saveQuickLinks() {
     icon: String(item.icon || ''),
   }));
 
-  setDoc(doc(db, 'users', uid), { quickLinks: cleanLinks }, { merge: true }).catch((err) => {
-    console.warn('Failed to save quick links to Firestore:', err);
-  });
+  await setDoc(doc(db, 'users', uid), { quickLinks: cleanLinks }, { merge: true });
 }
 
 function loadQuickLinksFromDb(uid) {
@@ -87,13 +70,13 @@ function loadQuickLinksFromDb(uid) {
     (userSnap) => {
       if (userSnap.exists()) {
         const data = userSnap.data() || {};
-        if (Array.isArray(data.quickLinks)) {
+        if (Array.isArray(data.quickLinks) && data.quickLinks.length > 0) {
           quickLinks.value = data.quickLinks;
           quickLinksLoading.value = false;
           return;
         }
       }
-      quickLinks.value = [];
+      quickLinks.value = JSON.parse(JSON.stringify(DEFAULT_QUICK_LINKS));
       quickLinksLoading.value = false;
     },
     (err) => {
@@ -219,7 +202,7 @@ export function useQuickLinks() {
     };
 
     quickLinks.value.push(newItem);
-    saveQuickLinks();
+    await saveQuickLinks();
     return newItem;
   }
 
@@ -244,12 +227,12 @@ export function useQuickLinks() {
     saveQuickLinks();
   }
 
-  function deleteQuickLink(id) {
+  async function deleteQuickLink(id) {
     quickLinks.value = quickLinks.value.filter((item) => item.id !== id);
-    saveQuickLinks();
+    await saveQuickLinks();
   }
 
-  function moveQuickLink(fromIndex, toIndex) {
+  async function moveQuickLink(fromIndex, toIndex) {
     if (
       fromIndex < 0 ||
       fromIndex >= quickLinks.value.length ||
@@ -260,12 +243,12 @@ export function useQuickLinks() {
     }
     const item = quickLinks.value.splice(fromIndex, 1)[0];
     quickLinks.value.splice(toIndex, 0, item);
-    saveQuickLinks();
+    await saveQuickLinks();
   }
 
-  function resetQuickLinks() {
+  async function resetQuickLinks() {
     quickLinks.value = JSON.parse(JSON.stringify(DEFAULT_QUICK_LINKS));
-    saveQuickLinks();
+    await saveQuickLinks();
   }
 
   return {

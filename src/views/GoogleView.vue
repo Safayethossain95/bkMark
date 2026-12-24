@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import AccountModal from "../components/AccountModal.vue";
+import ChatWidget from "../components/ChatWidget.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import LoginPanel from "../components/LoginPanel.vue";
 import QuickLinksModal from "../components/QuickLinksModal.vue";
@@ -381,8 +383,35 @@ function handleResize() {
   }
 }
 
+const route = useRoute();
+const router = useRouter();
+const isSettingsRoute = computed(() => route.path === "/settings");
+
+watch(accountModalOpen, (isOpen) => {
+  if (isOpen && route.path !== "/settings") {
+    router.push("/settings");
+  } else if (!isOpen && route.path === "/settings") {
+    router.push("/");
+  }
+});
+
+watch(
+  () => route.path,
+  (newPath) => {
+    if (newPath === "/settings" && !accountModalOpen.value) {
+      accountModalOpen.value = true;
+    } else if (newPath !== "/settings" && accountModalOpen.value) {
+      accountModalOpen.value = false;
+    }
+  },
+  { immediate: true },
+);
+
 function selectFolder(folder) {
   closeAccountModal();
+  if (route.path === "/settings") {
+    router.push("/");
+  }
   selectedFolderFilter.value = folder;
   if (folder === "FEED") {
     loadPublicBookmarks();
@@ -1581,6 +1610,9 @@ onUnmounted(() => {
     <!-- Global Confirm Modal -->
     <ConfirmModal :is-dark="isDark" />
 
+    <!-- Facebook-Style Floating Chat System -->
+    <ChatWidget :auth-user="authUser" :friends="friends" :is-dark="isDark" />
+
     <!-- Initial Loading State -->
     <div
       v-if="authLoading"
@@ -1978,7 +2010,7 @@ onUnmounted(() => {
               @click="selectFolder('ALL')"
               type="button"
               :class="[
-                selectedFolderFilter === 'ALL'
+                !(isSettingsRoute || accountModalOpen) && selectedFolderFilter === 'ALL'
                   ? isDark
                     ? 'bg-[#41331c] text-[#feefc0] font-semibold'
                     : 'bg-[#feefc0] text-[#202124] font-semibold'
@@ -2012,7 +2044,7 @@ onUnmounted(() => {
               @click="selectFolder('RECENT')"
               type="button"
               :class="[
-                selectedFolderFilter === 'RECENT'
+                !(isSettingsRoute || accountModalOpen) && selectedFolderFilter === 'RECENT'
                   ? isDark
                     ? 'bg-[#41331c] text-[#feefc0] font-semibold'
                     : 'bg-[#feefc0] text-[#202124] font-semibold'
@@ -2040,7 +2072,7 @@ onUnmounted(() => {
               @click="selectFolder('SHARED')"
               type="button"
               :class="[
-                selectedFolderFilter === 'SHARED'
+                !(isSettingsRoute || accountModalOpen) && selectedFolderFilter === 'SHARED'
                   ? isDark
                     ? 'bg-[#41331c] text-[#feefc0] font-semibold'
                     : 'bg-[#feefc0] text-[#202124] font-semibold'
@@ -2074,7 +2106,7 @@ onUnmounted(() => {
               @click="selectFolder('FEED')"
               type="button"
               :class="[
-                selectedFolderFilter === 'FEED'
+                !(isSettingsRoute || accountModalOpen) && selectedFolderFilter === 'FEED'
                   ? isDark
                     ? 'bg-[#41331c] text-[#feefc0] font-semibold'
                     : 'bg-[#feefc0] text-[#202124] font-semibold'
@@ -2101,6 +2133,35 @@ onUnmounted(() => {
               >
                 {{ publicBookmarks.length }}
               </span>
+            </button>
+
+            <!-- Share & Publish -->
+            <button
+              @click="
+                openAccountModal();
+                if (isMobile) isSidebarOpen = false;
+              "
+              type="button"
+              :class="[
+                isSettingsRoute || accountModalOpen
+                  ? isDark
+                    ? 'bg-[#41331c] text-[#feefc0] font-semibold'
+                    : 'bg-[#feefc0] text-[#202124] font-semibold'
+                  : isDark
+                    ? 'text-[#e8eaed] hover:bg-[#303134]'
+                    : 'text-[#202124] hover:bg-[#f1f3f4]',
+                'w-full flex items-center gap-5 rounded-r-full py-2.5 px-4 text-xs sm:text-sm transition text-left cursor-pointer',
+              ]"
+              title="Share & Publish"
+            >
+              <svg class="h-5 w-5 flex-shrink-0 fill-current opacity-80" viewBox="0 0 24 24">
+                <path
+                  d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"
+                />
+              </svg>
+              <span v-if="isSidebarOpen || isMobile" class="truncate flex-1"
+                >Share &amp; Publish</span
+              >
             </button>
 
             <!-- Quick Links Menu Item -->
@@ -2170,7 +2231,7 @@ onUnmounted(() => {
               @click="selectFolder(folder)"
               type="button"
               :class="[
-                selectedFolderFilter === folder
+                !(isSettingsRoute || accountModalOpen) && selectedFolderFilter === folder
                   ? isDark
                     ? 'bg-[#41331c] text-[#feefc0] font-semibold'
                     : 'bg-[#feefc0] text-[#202124] font-semibold'
@@ -2234,8 +2295,8 @@ onUnmounted(() => {
           <!-- ACCOUNT & SHARING PAGE (Chrome/Google Style)   -->
           <!-- ============================================== -->
           <AccountModal
-            v-if="accountModalOpen"
-            :open="accountModalOpen"
+            v-if="isSettingsRoute || accountModalOpen"
+            :open="isSettingsRoute || accountModalOpen"
             :authUser="authUser"
             :bookmarks="bookmarks"
             :friends="friends"

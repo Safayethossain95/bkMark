@@ -8,6 +8,11 @@ const routes = [
     component: GoogleView,
   },
   {
+    path: "/settings",
+    name: "Settings",
+    component: GoogleView,
+  },
+  {
     path: "/google",
     redirect: "/",
   },
