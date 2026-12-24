@@ -9,6 +9,8 @@ import {
   applyThemeToDocument,
   normalizeEmail,
 } from "../composables/useBookmarks";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../firebase";
 import { askConfirm, askPrompt } from "../composables/useConfirm";
 import { useQuickLinks } from "../composables/useQuickLinks";
 
@@ -75,10 +77,45 @@ const {
 // Quick Links State & Helpers
 const {
   quickLinks,
+  quickLinksLoading,
   openQuickLinksModal,
   isQuickLinksModalOpen,
   loadQuickLinksFromDb,
+  moveQuickLink,
 } = useQuickLinks();
+
+const draggedQuickLinkIndex = ref(null);
+const dragOverQuickLinkIndex = ref(null);
+
+function handleQuickLinkDragStart(e, idx) {
+  draggedQuickLinkIndex.value = idx;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(idx));
+  }
+}
+
+function handleQuickLinkDragOver(e, idx) {
+  e.preventDefault();
+  if (draggedQuickLinkIndex.value !== null && draggedQuickLinkIndex.value !== idx) {
+    dragOverQuickLinkIndex.value = idx;
+  }
+}
+
+function handleQuickLinkDrop(e, targetIdx) {
+  e.preventDefault();
+  const fromIdx = draggedQuickLinkIndex.value;
+  if (fromIdx !== null && fromIdx !== targetIdx) {
+    moveQuickLink(fromIdx, targetIdx);
+    showToast("Quick links sorted");
+  }
+  handleQuickLinkDragEnd();
+}
+
+function handleQuickLinkDragEnd() {
+  draggedQuickLinkIndex.value = null;
+  dragOverQuickLinkIndex.value = null;
+}
 
 function onQuickLinkIconError(e, item) {
   try {
@@ -345,6 +382,7 @@ function handleResize() {
 }
 
 function selectFolder(folder) {
+  closeAccountModal();
   selectedFolderFilter.value = folder;
   if (folder === "FEED") {
     loadPublicBookmarks();
@@ -1040,6 +1078,65 @@ function getAuthorDisplayName(email) {
   return name;
 }
 
+const AVATAR_CACHE_KEY = "bkmark_avatar_cache_v1";
+const avatarCache = ref({});
+try {
+  const rawAvatars = localStorage.getItem(AVATAR_CACHE_KEY);
+  if (rawAvatars) avatarCache.value = JSON.parse(rawAvatars) || {};
+} catch (e) {}
+
+const pendingAvatarLookups = new Set();
+
+function saveAvatarToLocal(key, url) {
+  if (!key || !url) return;
+  if (avatarCache.value[key] === url) return;
+  avatarCache.value = { ...avatarCache.value, [key]: url };
+  try {
+    localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(avatarCache.value));
+  } catch (e) {}
+}
+
+function getAuthorAvatar(item) {
+  if (!item) return "";
+  const cacheKey = item.authorUid && item.authorUid !== "anonymous"
+    ? item.authorUid
+    : normalizeEmail(item.authorEmail);
+
+  if (item.authorPhotoURL) {
+    saveAvatarToLocal(cacheKey, item.authorPhotoURL);
+    return item.authorPhotoURL;
+  }
+
+  if (cacheKey && avatarCache.value[cacheKey]) {
+    return avatarCache.value[cacheKey];
+  }
+
+  if (
+    authUser.value?.photoURL &&
+    normalizeEmail(item.authorEmail) === normalizeEmail(authUser.value?.email)
+  ) {
+    saveAvatarToLocal(cacheKey, authUser.value.photoURL);
+    return authUser.value.photoURL;
+  }
+
+  if (
+    item.authorUid &&
+    item.authorUid !== "anonymous" &&
+    !pendingAvatarLookups.has(item.authorUid)
+  ) {
+    pendingAvatarLookups.add(item.authorUid);
+    getDoc(doc(db, "users", item.authorUid))
+      .then((snap) => {
+        if (snap.exists() && snap.data()?.photoURL) {
+          saveAvatarToLocal(item.authorUid, snap.data().photoURL);
+        }
+      })
+      .catch(() => {});
+  }
+
+  return "";
+}
+
 function isCommentsOpen(bookmarkId) {
   return Boolean(openCommentsMap.value[bookmarkId]);
 }
@@ -1473,34 +1570,6 @@ onUnmounted(() => {
         </div>
       </transition>
     </Teleport>
-
-    <!-- Account & Sharing Modal -->
-    <AccountModal
-      :open="accountModalOpen"
-      :authUser="authUser"
-      :bookmarks="bookmarks"
-      :friends="friends"
-      :friendsLoading="friendsLoading"
-      :friendRequests="friendRequests"
-      :requestsLoading="requestsLoading"
-      :friendEmail="friendEmail"
-      :shareEmail="shareEmail"
-      :selectedBookmarkId="selectedShareBookmarkId"
-      :actionError="accountActionError"
-      :actionSuccess="accountActionSuccess"
-      :isDark="isDark"
-      @close="closeAccountModal"
-      @logout="logout"
-      @update:friendEmail="(val) => (friendEmail = val)"
-      @update:shareEmail="(val) => (shareEmail = val)"
-      @update:selectedBookmarkId="(val) => (selectedShareBookmarkId = val)"
-      @add-friend="addFriendByEmail"
-      @remove-friend="removeFriend"
-      @approve-request="approveFriendRequest"
-      @delete-request="deleteFriendRequest"
-      @share-bookmark="shareBookmarkByEmail"
-      @publish-public="handlePublishFromAccountModal"
-    />
 
     <!-- Quick Links Customization Modal -->
     <QuickLinksModal :is-dark="isDark" @toast="showToast" />
@@ -2158,9 +2227,43 @@ onUnmounted(() => {
           class="flex-1 h-full overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 py-5 sm:py-6 pb-28 space-y-6"
         >
           <!-- ============================================== -->
+          <!-- ACCOUNT & SHARING PAGE (Chrome/Google Style)   -->
+          <!-- ============================================== -->
+          <AccountModal
+            v-if="accountModalOpen"
+            :open="accountModalOpen"
+            :authUser="authUser"
+            :bookmarks="bookmarks"
+            :friends="friends"
+            :friendsLoading="friendsLoading"
+            :friendRequests="friendRequests"
+            :requestsLoading="requestsLoading"
+            :friendEmail="friendEmail"
+            :shareEmail="shareEmail"
+            :selectedBookmarkId="selectedShareBookmarkId"
+            :actionError="accountActionError"
+            :actionSuccess="accountActionSuccess"
+            :isDark="isDark"
+            @close="closeAccountModal"
+            @logout="logout"
+            @update:friendEmail="(val) => (friendEmail = val)"
+            @update:shareEmail="(val) => (shareEmail = val)"
+            @update:selectedBookmarkId="(val) => (selectedShareBookmarkId = val)"
+            @add-friend="addFriendByEmail"
+            @remove-friend="removeFriend"
+            @approve-request="approveFriendRequest"
+            @delete-request="deleteFriendRequest"
+            @share-bookmark="shareBookmarkByEmail"
+            @publish-public="handlePublishFromAccountModal"
+          />
+
+          <!-- ============================================== -->
           <!-- FEED VIEW (Google Keep Style Public & Private) -->
           <!-- ============================================== -->
-          <div v-if="selectedFolderFilter === 'FEED'" class="space-y-6">
+          <div
+            v-else-if="selectedFolderFilter === 'FEED'"
+            class="space-y-6"
+          >
             <!-- Feed Tabs Header (Google Keep Segmented Pill Style) -->
             <div class="max-w-3xl mx-auto flex items-center justify-center">
               <!-- Keep Style Segmented Switch -->
@@ -2851,7 +2954,15 @@ onUnmounted(() => {
                     <!-- Post Header -->
                     <div class="p-3.5 pb-2 flex items-center justify-between">
                       <div class="flex items-center gap-3">
+                        <img
+                          v-if="getAuthorAvatar(item)"
+                          :src="getAuthorAvatar(item)"
+                          alt="avatar"
+                          class="w-10 h-10 rounded-full object-cover flex-shrink-0 shadow-xs border border-black/10 dark:border-white/10"
+                          @error="avatarCache[item.authorUid || normalizeEmail(item.authorEmail)] = ''"
+                        />
                         <div
+                          v-else
                           class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-bold flex items-center justify-center flex-shrink-0 text-sm shadow-xs"
                         >
                           {{ getAuthorInitial(item.authorEmail) }}
@@ -3920,24 +4031,52 @@ onUnmounted(() => {
 
             <!-- Quick Links Row (50x50px, corners rounded 30px) -->
             <div
-              v-if="
-                !searchQuery &&
-                selectedFolderFilter !== 'FEED' &&
-                quickLinks.length > 0
-              "
+              v-if="!searchQuery && selectedFolderFilter !== 'FEED'"
               class="max-w-4xl mx-auto mb-7 px-2"
             >
+              <!-- Bouncing 3-dot loader while dynamic Quick Links are loading -->
               <div
+                v-if="quickLinksLoading"
+                class="flex items-center justify-center gap-2 py-5"
+                aria-label="Loading quick links"
+              >
+                <span
+                  class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-bounce"
+                  style="animation-delay: 0ms"
+                ></span>
+                <span
+                  class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-bounce"
+                  style="animation-delay: 150ms"
+                ></span>
+                <span
+                  class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-bounce"
+                  style="animation-delay: 300ms"
+                ></span>
+              </div>
+
+              <div
+                v-else
                 class="flex items-center justify-center flex-wrap gap-4 sm:gap-6 py-2"
               >
                 <a
-                  v-for="item in quickLinks"
+                  v-for="(item, idx) in quickLinks"
                   :key="item.id"
                   :href="item.url"
                   target="_blank"
                   rel="noopener noreferrer"
                   :title="item.title + ' (' + item.url + ')'"
-                  class="group flex flex-col items-center gap-1.5 flex-shrink-0 cursor-pointer"
+                  draggable="true"
+                  @dragstart="handleQuickLinkDragStart($event, idx)"
+                  @dragover.prevent="handleQuickLinkDragOver($event, idx)"
+                  @drop.prevent="handleQuickLinkDrop($event, idx)"
+                  @dragend="handleQuickLinkDragEnd"
+                  :class="[
+                    draggedQuickLinkIndex === idx ? 'opacity-40 scale-95' : '',
+                    dragOverQuickLinkIndex === idx && draggedQuickLinkIndex !== idx
+                      ? 'ring-2 ring-amber-500 rounded-2xl p-0.5'
+                      : '',
+                    'group flex flex-col items-center gap-1.5 flex-shrink-0 cursor-grab active:cursor-grabbing transition-all'
+                  ]"
                 >
                   <!-- 50x50px container with corners rounded 30px -->
                   <div

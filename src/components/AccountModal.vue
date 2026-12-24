@@ -239,20 +239,14 @@ async function copySelectedLink() {
 </script>
 
 <template>
-  <Teleport to="body">
-    <transition name="modal-bounce" :duration="{ enter: 380, leave: 200 }">
-      <div
-        v-if="open"
-        class="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen min-h-screen z-[999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-5 m-0 overflow-y-auto"
-        @click.self="$emit('close')"
+  <div v-if="open" class="max-w-3xl mx-auto w-full space-y-4 font-google">
+    <section
+      class="w-full rounded-2xl border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#292a2d] text-[#202124] dark:text-[#e8eaed] shadow-xs overflow-hidden transition-colors duration-150"
+    >
+      <!-- Chrome / Google Settings Page Header -->
+      <header
+        class="flex items-center justify-between border-b border-[#dadce0] dark:border-[#3c4043] px-5 sm:px-6 py-4 select-none"
       >
-        <section
-          class="modal-card-animate relative flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-md border border-[#dadce0] dark:border-[#3c4043] bg-white dark:bg-[#202124] text-[#202124] dark:text-[#e8eaed] shadow-[0_12px_32px_rgba(60,64,67,0.15)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.6)] font-google transition-colors duration-150 my-auto"
-        >
-        <!-- Google Material Header -->
-        <header
-          class="flex items-center justify-between border-b border-[#dadce0] dark:border-[#3c4043] px-5 sm:px-6 py-3.5 select-none"
-        >
           <div class="flex items-center gap-3 min-w-0">
             <div
               class="h-8 w-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-semibold bg-[#1a73e8] dark:bg-[#8ab4f8] text-white dark:text-[#202124] shadow-sm overflow-hidden"
@@ -396,8 +390,8 @@ async function copySelectedLink() {
           </div>
         </div>
 
-        <!-- Modal Body Content -->
-        <div class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3.5">
+        <!-- Page Body Content -->
+        <div class="px-5 sm:px-6 py-5 space-y-4">
           <!-- Google Status Alert Banners -->
           <div
             v-if="actionError"
@@ -1126,6 +1120,4 @@ async function copySelectedLink() {
         </div>
       </section>
     </div>
-  </transition>
-  </Teleport>
 </template>

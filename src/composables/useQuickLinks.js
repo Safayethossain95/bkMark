@@ -1,8 +1,6 @@
-import { ref, watch } from 'vue';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { ref } from 'vue';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-
-const STORAGE_KEY = 'bkmark_quick_links_v1';
 
 export const DEFAULT_QUICK_LINKS = [
   {
@@ -51,106 +49,59 @@ export const DEFAULT_QUICK_LINKS = [
 
 // Shared singleton state
 const quickLinks = ref([]);
+const quickLinksLoading = ref(true);
 const isQuickLinksModalOpen = ref(false);
 const isFetchingIcon = ref(false);
 let activeUid = null;
-let suppressDbSync = false;
+let unsubscribeQuickLinks = null;
 
-function getUserStorageKey(uid) {
-  return uid ? `bkmark_quick_links_${uid}` : STORAGE_KEY;
-}
-
-function loadQuickLinks() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        quickLinks.value = parsed;
-        return;
-      }
-    }
-  } catch (e) {
-    console.warn('Failed to parse saved quick links:', e);
-  }
-  // Fallback to default links
-  suppressDbSync = true;
-  quickLinks.value = JSON.parse(JSON.stringify(DEFAULT_QUICK_LINKS));
-  saveQuickLinks(false);
-  suppressDbSync = false;
-}
-
-function saveQuickLinks(syncToDb = true) {
+function saveQuickLinks() {
   const uid = activeUid || auth.currentUser?.uid;
-  const serialized = JSON.stringify(quickLinks.value);
-  try {
-    localStorage.setItem(STORAGE_KEY, serialized);
-    if (uid) {
-      localStorage.setItem(getUserStorageKey(uid), serialized);
-    }
-  } catch (e) {
-    console.warn('Failed to save quick links:', e);
-  }
-
-  if (syncToDb && !suppressDbSync && uid) {
-    const cleanLinks = quickLinks.value.map((item) => ({
-      id: String(item.id || ''),
-      title: String(item.title || 'Quick Link'),
-      url: String(item.url || ''),
-      icon: String(item.icon || ''),
-    }));
-    setDoc(doc(db, 'users', uid), { quickLinks: cleanLinks }, { merge: true }).catch((err) => {
-      console.warn('Failed to sync quick links to Firestore:', err);
-    });
-  }
-}
-
-async function loadQuickLinksFromDb(uid) {
   if (!uid) return;
-  activeUid = uid;
 
-  // Hydrate user-specific local cache first if present
-  try {
-    const userRaw = localStorage.getItem(getUserStorageKey(uid));
-    if (userRaw) {
-      const parsed = JSON.parse(userRaw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        suppressDbSync = true;
-        quickLinks.value = parsed;
-        suppressDbSync = false;
-      }
-    }
-  } catch (e) {}
+  const cleanLinks = quickLinks.value.map((item) => ({
+    id: String(item.id || ''),
+    title: String(item.title || 'Quick Link'),
+    url: String(item.url || ''),
+    icon: String(item.icon || ''),
+  }));
 
-  try {
-    const userSnap = await getDoc(doc(db, 'users', uid));
-    if (userSnap.exists()) {
-      const data = userSnap.data() || {};
-      if (Array.isArray(data.quickLinks) && data.quickLinks.length > 0) {
-        suppressDbSync = true;
-        quickLinks.value = data.quickLinks;
-        saveQuickLinks(false);
-        suppressDbSync = false;
-        return;
-      }
-    }
-    // DB doesn't have quickLinks yet — upload current quickLinks to DB so existing entries are preserved
-    if (quickLinks.value.length > 0) {
-      saveQuickLinks(true);
-    }
-  } catch (err) {
-    console.warn('Failed to load quick links from Firestore:', err);
-  }
+  setDoc(doc(db, 'users', uid), { quickLinks: cleanLinks }, { merge: true }).catch((err) => {
+    console.warn('Failed to save quick links to Firestore:', err);
+  });
 }
 
-// Watch and persist
-watch(
-  quickLinks,
-  () => {
-    saveQuickLinks(!suppressDbSync);
-  },
-  { deep: true }
-);
+function loadQuickLinksFromDb(uid) {
+  if (!uid) return;
+  if (activeUid === uid && unsubscribeQuickLinks) return;
+
+  if (unsubscribeQuickLinks) {
+    unsubscribeQuickLinks();
+    unsubscribeQuickLinks = null;
+  }
+
+  activeUid = uid;
+  quickLinksLoading.value = true;
+  unsubscribeQuickLinks = onSnapshot(
+    doc(db, 'users', uid),
+    (userSnap) => {
+      if (userSnap.exists()) {
+        const data = userSnap.data() || {};
+        if (Array.isArray(data.quickLinks)) {
+          quickLinks.value = data.quickLinks;
+          quickLinksLoading.value = false;
+          return;
+        }
+      }
+      quickLinks.value = [];
+      quickLinksLoading.value = false;
+    },
+    (err) => {
+      console.warn('Failed to subscribe to quick links from Firestore:', err);
+      quickLinksLoading.value = false;
+    }
+  );
+}
 
 /**
  * Fetch icon from website/icon provider and convert to Base64 Data URL so it is stored permanently in localStorage.
@@ -203,9 +154,6 @@ export async function fetchAndCacheIcon(url) {
   // Fallback to high-res Google favicon service URL
   return `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
 }
-
-// Auto-load on initial import
-loadQuickLinks();
 
 export function useQuickLinks() {
   function openQuickLinksModal() {
@@ -297,6 +245,7 @@ export function useQuickLinks() {
 
   return {
     quickLinks,
+    quickLinksLoading,
     isQuickLinksModalOpen,
     isFetchingIcon,
     openQuickLinksModal,

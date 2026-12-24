@@ -573,6 +573,7 @@ export function useBookmarks() {
       color: bookmark.color || "#ffffff",
       authorEmail: normalizeEmail(authUser.value?.email) || "Community User",
       authorUid: userId.value || "anonymous",
+      authorPhotoURL: authUser.value?.photoURL || "",
       createdAt: new Date(),
     };
 
@@ -702,6 +703,7 @@ export function useBookmarks() {
       text: text.trim(),
       authorEmail: normalizeEmail(authUser.value?.email) || "Anonymous",
       authorUid: userId.value || "anonymous",
+      authorPhotoURL: authUser.value?.photoURL || "",
       createdAt: new Date(),
     };
 
@@ -1413,6 +1415,9 @@ export function useBookmarks() {
         loadCustomLabels(user.uid);
         // Defer secondary queries so primary bookmarks render immediately
         setTimeout(() => {
+          if (user.photoURL) {
+            setDoc(doc(db, "users", user.uid), { photoURL: user.photoURL }, { merge: true }).catch(() => {});
+          }
           recordLoginLog(user);
           loadPublicBookmarks();
           backfillIncomingSharedBookmarks(user.uid);
